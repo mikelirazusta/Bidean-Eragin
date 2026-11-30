@@ -11,7 +11,10 @@ export async function callLatxaApi<T = Record<string, unknown>>(
 ): Promise<LatxaApiResult<T>> {
   const res = await fetch("/api/ai/latxa", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Latxa-Client": "sse-v2",
+    },
     body: JSON.stringify(payload),
   });
 

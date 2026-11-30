@@ -574,12 +574,140 @@ export function createLatxaProxyResponse(params: {
   apiKey: string;
   model: string;
   messages: ChatMessage[];
+  ekintza: LatxaRequestBody["ekintza"];
+  unekoTestua?: string;
+  mode?: "sse" | "json";
 }): Response {
   const cleanUrl = params.apiUrl.trim().replace(/\/+$/, "");
   const cleanKey = params.apiKey.trim();
   const cleanModel = params.model.trim() || "Latxa3";
   const endpoint = `${cleanUrl}/chat/completions`;
   const encoder = new TextEncoder();
+  const mode = params.mode || "json";
+
+  if (mode === "json") {
+    // Backward-compatible whitespace-padded JSON stream for any client calling res.json()
+    const jsonStream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode(" "));
+        const keepAlive = setInterval(() => {
+          try {
+            controller.enqueue(encoder.encode(" "));
+          } catch {}
+        }, 3000);
+
+        const finishJson = (obj: unknown) => {
+          clearInterval(keepAlive);
+          try {
+            controller.enqueue(encoder.encode(JSON.stringify(obj)));
+            controller.close();
+          } catch {}
+        };
+
+        const abortController = new AbortController();
+        const timeoutId = setTimeout(() => abortController.abort(), 170000);
+
+        try {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${cleanKey}`,
+            },
+            body: JSON.stringify({
+              model: cleanModel,
+              messages: params.messages,
+              temperature: 0.4,
+              top_p: 0.9,
+              max_tokens: 4096,
+              stream: true,
+            }),
+            signal: abortController.signal,
+          });
+
+          if (!res.ok) {
+            const errText = await res.text().catch(() => "");
+            finishJson({
+              success: false,
+              error: `Errorea Latxaren zerbitzariarekin konektatzean (${res.status}): ${errText.slice(0, 200)}`,
+            });
+            return;
+          }
+
+          let rawContent = "";
+          const ct = res.headers.get("content-type") || "";
+          if (ct.includes("text/event-stream") && res.body) {
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split("\n");
+              buffer = lines.pop() || "";
+              for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed.startsWith("data:")) continue;
+                const payload = trimmed.slice(5).trim();
+                if (!payload || payload === "[DONE]") continue;
+                // Only JSON.parse lines that actually contain a "content" delta (saves Edge CPU on reasoning chunks!)
+                if (!payload.includes('"content"')) continue;
+                try {
+                  const chunk = JSON.parse(payload);
+                  const delta = chunk.choices?.[0]?.delta;
+                  if (delta && typeof delta.content === "string") {
+                    rawContent += delta.content;
+                  }
+                } catch {}
+              }
+            }
+          } else {
+            const text = await res.text();
+            try {
+              const outer = JSON.parse(text);
+              rawContent = outer?.choices?.[0]?.message?.content || "";
+            } catch {
+              rawContent = text;
+            }
+          }
+
+          if (!rawContent.trim()) {
+            finishJson({
+              success: false,
+              error: "Latxak ez du erantzunik itzuli. Saiatu berriro.",
+            });
+            return;
+          }
+
+          const parsedData = buildLatxaResult(params.ekintza, rawContent, params.unekoTestua);
+          finishJson({ success: true, data: parsedData });
+        } catch (err) {
+          finishJson({
+            success: false,
+            error:
+              err instanceof Error
+                ? err.name === "AbortError"
+                  ? "Latxak denbora gehiegi behar izan du erantzuteko. Saiatu berriro."
+                  : `Konexio-errorea Latxarekin: ${err.message}`
+                : "Errore ezezaguna Latxarekin konektatzean.",
+          });
+        } finally {
+          clearTimeout(timeoutId);
+          clearInterval(keepAlive);
+        }
+      },
+    });
+
+    return new Response(jsonStream, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      },
+    });
+  }
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {

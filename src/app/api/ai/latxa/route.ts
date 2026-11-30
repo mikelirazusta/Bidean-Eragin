@@ -38,12 +38,16 @@ export async function POST(request: Request) {
 
     const body = (await request.json()) as LatxaRequestBody;
     const messages = buildLatxaMessages(body);
+    const wantsSse = request.headers.get("x-latxa-client") === "sse-v2";
 
     return createLatxaProxyResponse({
       apiUrl,
       apiKey,
       model,
       messages,
+      ekintza: body.ekintza,
+      unekoTestua: body.uneko_testua,
+      mode: wantsSse ? "sse" : "json",
     });
   } catch (error) {
     console.error("Errorea Latxa deian:", error);

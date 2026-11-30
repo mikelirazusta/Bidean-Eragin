@@ -49,12 +49,16 @@ export default async function handler(request: Request): Promise<Response> {
 
     const body = (await request.json()) as LatxaRequestBody;
     const messages = buildLatxaMessages(body);
+    const wantsSse = request.headers.get("x-latxa-client") === "sse-v2";
 
     return createLatxaProxyResponse({
       apiUrl,
       apiKey,
       model,
       messages,
+      ekintza: body.ekintza,
+      unekoTestua: body.uneko_testua,
+      mode: wantsSse ? "sse" : "json",
     });
   } catch (err) {
     return jsonError(
