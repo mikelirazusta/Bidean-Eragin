@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import db, { Pilotua, saveUiTexts, syncDbFromCloud, syncDbToCloud } from "@/lib/db";
 import { requireAuth } from "@/lib/auth";
 
+export const maxDuration = 60;
+export const dynamic = "force-dynamic";
+
 interface LatxaRequestBody {
   ekintza:
     | "aholkularia_eta_hipotesia"
@@ -428,112 +431,191 @@ Nork (taldea): "${body.taldea || ""}" | Norekin (pertsonak): "${body.pertsonak |
     }
 
     const endpoint = `${apiUrl}/chat/completions`;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 60000);
+    const encoder = new TextEncoder();
 
-    let res: Response;
-    try {
-      res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: model,
-          messages: conversationMessages,
-          temperature: 0.4,
-          top_p: 0.9,
-          max_tokens: 4096,
-        }),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    const stream = new ReadableStream({
+      async start(streamController) {
+        // Bidali zuriune bat berehala eta 2,5 segundoro konexioa irekita mantentzeko (Netlify timeout-a saihestuz; JSON.parse-k hasierako zuriuneak onartzen ditu)
+        streamController.enqueue(encoder.encode(" "));
+        const keepAlive = setInterval(() => {
+          try {
+            streamController.enqueue(encoder.encode(" "));
+          } catch {}
+        }, 2500);
 
-    if (!res.ok) {
-      const errText = await res.text();
-      console.error("Latxa API errorea:", res.status, errText);
-      return NextResponse.json(
-        {
-          success: false,
-          error: `Errorea Latxaren zerbitzariarekin konektatzean (${res.status}): ${errText.slice(0, 150)}`,
-        },
-        { status: 502 }
-      );
-    }
-
-    const latxaData = await res.json();
-    const rawContent = latxaData.choices?.[0]?.message?.content || "";
-    const cleanContent = stripThinkingBlocks(rawContent);
-
-    let parsedData = parseLatxaJsonSafely(rawContent);
-
-    if (!parsedData) {
-      // Friendly structured fallback so the UI never renders blank
-      if (ekintza === "ondorioak_eta_analisia") {
-        parsedData = {
-          ondorio_nagusia: cleanContent || "Ezin izan da analisia formatu egituratuan jaso.",
-          oharren_analisia: "Ikus ondorio nagusia.",
-          balorazio_kuantitatiboa: "Begiratu goiko grafiko eta taulako portzentajeak.",
-          hurrengo_urratsak: ["Jarraitu behaketak egiten eta oharrak jasotzen."],
-          txosten_laburpena: cleanContent,
+        const finishJson = (obj: unknown) => {
+          clearInterval(keepAlive);
+          try {
+            streamController.enqueue(encoder.encode(JSON.stringify(obj)));
+            streamController.close();
+          } catch {}
         };
-      } else if (ekintza === "hobetu_hipotesia") {
-        parsedData = {
-          hipotesi_hobetua: cleanContent.replace(/["{}]/g, "").trim() || uneko_testua,
-          azalpena: "Latxak proposatutako hobekuntza.",
-        };
-      } else {
-        parsedData = {
-          bat_dator: false,
-          egoera: "pilotua_prest",
-          zintzotasun_mezua: "Hona hemen Latxaren proposamena:",
-          aholkua: cleanContent,
-          hipotesia: uneko_testua || "",
-        };
-      }
-    }
 
-    // Persist Block B experiment report directly in database if esperimentu_id was provided
-    if (ekintza === "ondorioak_eta_analisia" && esperimentu_id && parsedData.ondorio_nagusia) {
-      try {
-        await syncDbFromCloud();
-        const reportWithDate = {
-          ...parsedData,
-          sortze_data: new Date().toISOString(),
-        };
-        parsedData = reportWithDate;
-        db.prepare("UPDATE esperimentuak SET ai_txostena_json = ? WHERE id = ?").run(
-          JSON.stringify(reportWithDate),
-          esperimentu_id
-        );
-        await syncDbToCloud();
-      } catch (dbErr) {
-        console.warn("Ezin izan da ai_txostena_json datu-basean gorde:", dbErr);
-      }
-    }
+        const abortController = new AbortController();
+        const timeoutId = setTimeout(() => abortController.abort(), 110000);
 
-    // Persist Block C community executive report in ui_texts
-    if (ekintza === "komunitate_txostena" && parsedData.ondorio_orokorra) {
-      try {
-        await syncDbFromCloud();
-        const reportWithDate = {
-          ...parsedData,
-          sortze_data: new Date().toISOString(),
-        };
-        parsedData = reportWithDate;
-        saveUiTexts({ komunitate_ai_txostena: JSON.stringify(reportWithDate) }, false);
-        await syncDbToCloud();
-      } catch (dbErr) {
-        console.warn("Ezin izan da komunitate_ai_txostena gorde:", dbErr);
-      }
-    }
+        try {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+              model: model,
+              messages: conversationMessages,
+              temperature: 0.4,
+              top_p: 0.9,
+              max_tokens: 4096,
+              stream: true,
+            }),
+            signal: abortController.signal,
+          });
 
-    return NextResponse.json({
-      success: true,
-      data: parsedData,
+          if (!res.ok) {
+            const errText = await res.text();
+            console.error("Latxa API errorea:", res.status, errText);
+            finishJson({
+              success: false,
+              error: `Errorea Latxaren zerbitzariarekin konektatzean (${res.status}): ${errText.slice(0, 180)}`,
+            });
+            return;
+          }
+
+          let rawContent = "";
+          const contentType = res.headers.get("content-type") || "";
+
+          if (contentType.includes("text/event-stream") && res.body) {
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
+
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split("\n");
+              buffer = lines.pop() || "";
+
+              for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed.startsWith("data:")) continue;
+                const payload = trimmed.slice(5).trim();
+                if (!payload || payload === "[DONE]") continue;
+                try {
+                  const chunk = JSON.parse(payload);
+                  const delta = chunk.choices?.[0]?.delta;
+                  if (delta && typeof delta.content === "string") {
+                    rawContent += delta.content;
+                  }
+                } catch {}
+              }
+            }
+          } else {
+            const latxaData = await res.json();
+            rawContent = latxaData.choices?.[0]?.message?.content || "";
+          }
+
+          const cleanContent = stripThinkingBlocks(rawContent);
+          let parsedData = parseLatxaJsonSafely(rawContent);
+
+          if (!parsedData) {
+            if (ekintza === "ondorioak_eta_analisia") {
+              parsedData = {
+                ondorio_nagusia: cleanContent || "Ezin izan da analisia formatu egituratuan jaso.",
+                oharren_analisia: "Ikus ondorio nagusia.",
+                balorazio_kuantitatiboa: "Begiratu goiko grafiko eta taulako portzentajeak.",
+                hurrengo_urratsak: ["Jarraitu behaketak egiten eta oharrak jasotzen."],
+                txosten_laburpena: cleanContent,
+              };
+            } else if (ekintza === "komunitate_txostena") {
+              parsedData = {
+                ondorio_orokorra: cleanContent || "Ezin izan da komunitate-txostena formatu egituratuan jaso.",
+                joera_kualitatiboak: "Ikus ondorio orokorra.",
+                arrakasta_gakoak: "Ikus ondorio orokorra.",
+                gomendio_estrategikoak: ["Jarraitu neurketak egiten eta datuak sendotzen."],
+                txosten_exekutiboa: cleanContent,
+              };
+            } else if (ekintza === "hobetu_hipotesia") {
+              parsedData = {
+                hipotesi_hobetua: cleanContent.replace(/["{}]/g, "").trim() || uneko_testua,
+                azalpena: "Latxak proposatutako hobekuntza.",
+              };
+            } else {
+              parsedData = {
+                bat_dator: false,
+                egoera: "pilotua_prest",
+                zintzotasun_mezua: "Hona hemen Latxaren proposamena:",
+                aholkua: cleanContent,
+                hipotesia: uneko_testua || "",
+              };
+            }
+          }
+
+          // Persist Block B experiment report directly in database if esperimentu_id was provided
+          if (ekintza === "ondorioak_eta_analisia" && esperimentu_id && parsedData.ondorio_nagusia) {
+            try {
+              await syncDbFromCloud();
+              const reportWithDate = {
+                ...parsedData,
+                sortze_data: new Date().toISOString(),
+              };
+              parsedData = reportWithDate;
+              db.prepare("UPDATE esperimentuak SET ai_txostena_json = ? WHERE id = ?").run(
+                JSON.stringify(reportWithDate),
+                esperimentu_id
+              );
+              await syncDbToCloud();
+            } catch (dbErr) {
+              console.warn("Ezin izan da ai_txostena_json datu-basean gorde:", dbErr);
+            }
+          }
+
+          // Persist Block C community executive report in ui_texts
+          if (ekintza === "komunitate_txostena" && parsedData.ondorio_orokorra) {
+            try {
+              await syncDbFromCloud();
+              const reportWithDate = {
+                ...parsedData,
+                sortze_data: new Date().toISOString(),
+              };
+              parsedData = reportWithDate;
+              saveUiTexts({ komunitate_ai_txostena: JSON.stringify(reportWithDate) }, false);
+              await syncDbToCloud();
+            } catch (dbErr) {
+              console.warn("Ezin izan da komunitate_ai_txostena gorde:", dbErr);
+            }
+          }
+
+          finishJson({
+            success: true,
+            data: parsedData,
+          });
+        } catch (err) {
+          console.error("Errorea Latxa streaming deian:", err);
+          finishJson({
+            success: false,
+            error:
+              err instanceof Error
+                ? err.name === "AbortError"
+                  ? "Latxak denbora gehiegi behar izan du erantzuteko. Saiatu berriro."
+                  : err.message
+                : "Errore ezezaguna Latxarekin konektatzean.",
+          });
+        } finally {
+          clearTimeout(timeoutId);
+          clearInterval(keepAlive);
+        }
+      },
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      },
     });
   } catch (error) {
     console.error("Errorea Latxa deian:", error);
