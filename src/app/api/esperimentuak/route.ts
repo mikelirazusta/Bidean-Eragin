@@ -150,6 +150,22 @@ export async function PATCH(request: Request) {
       );
     }
 
+    // Fast path: saving AI report (ai_txostena_json) does not modify locked hypothesis fields
+    if (body.ai_txostena_json !== undefined && body.hipotesia === undefined && body.ekintza === undefined) {
+      db.prepare("UPDATE esperimentuak SET ai_txostena_json = ? WHERE id = ?").run(
+        String(body.ai_txostena_json),
+        id
+      );
+      const updatedExp = db.prepare(`
+        SELECT e.*, p.izena as pilotu_izena, p.ikonoa as pilotu_ikonoa
+        FROM esperimentuak e
+        LEFT JOIN pilotuak p ON e.pilotu_id = p.id
+        WHERE e.id = ?
+      `).get(id) as Esperimentua;
+      await syncDbToCloud();
+      return NextResponse.json({ success: true, data: updatedExp });
+    }
+
     // Explicit phase transition: { id, ekintza: "hasi_fasea", fasea: "T1" | "T2" | "Amaituta", egonkortu_gabe?: boolean }
     if (body.ekintza === "hasi_fasea") {
       const targetFasea = String(body.fasea || "").trim();

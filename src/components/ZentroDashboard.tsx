@@ -506,6 +506,16 @@ export default function ZentroDashboard() {
       }
 
       setLatxaAnalysisResult(json.data);
+      try {
+        await fetch("/api/esperimentuak", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: currentExp.id,
+            ai_txostena_json: JSON.stringify(json.data),
+          }),
+        });
+      } catch {}
       await refreshData();
       triggerConfetti();
     } catch (err) {

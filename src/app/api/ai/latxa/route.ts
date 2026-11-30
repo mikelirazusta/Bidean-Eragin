@@ -1,9 +1,58 @@
 import { NextResponse } from "next/server";
-import db, { Pilotua, saveUiTexts, syncDbFromCloud, syncDbToCloud } from "@/lib/db";
-import { requireAuth } from "@/lib/auth";
 
-export const maxDuration = 60;
+export const runtime = "edge";
 export const dynamic = "force-dynamic";
+
+const SESSION_COOKIE_NAME = "bidean_session";
+
+function base64UrlToBytes(str: string): Uint8Array {
+  const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4);
+  const bin = atob(padded);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function verifyEdgeSession(request: Request): Promise<boolean> {
+  const cookieHeader = request.headers.get("cookie") || "";
+  const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE_NAME}=([^;]+)`));
+  const token = match ? decodeURIComponent(match[1]) : null;
+  if (!token || !token.includes(".")) return false;
+  const [encoded, sig] = token.split(".");
+  if (!encoded || !sig) return false;
+
+  try {
+    const rawSecret =
+      process.env.SESSION_SECRET ||
+      process.env.LATXA_API_KEY ||
+      "bidean-eragin-bagera-session-key-2026";
+    const keyBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawSecret));
+    const hmacKey = await crypto.subtle.importKey(
+      "raw",
+      keyBytes,
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+    const sigBuf = await crypto.subtle.sign("HMAC", hmacKey, new TextEncoder().encode(encoded));
+    const expectedSig = bytesToBase64Url(new Uint8Array(sigBuf));
+    if (sig !== expectedSig) return false;
+
+    const payloadJson = new TextDecoder().decode(base64UrlToBytes(encoded));
+    const decoded = JSON.parse(payloadJson) as { id?: string; role?: string; exp?: number };
+    if (!decoded || !decoded.id || !decoded.role) return false;
+    if (decoded.exp && decoded.exp < Math.floor(Date.now() / 1000)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 interface LatxaRequestBody {
   ekintza:
@@ -56,6 +105,7 @@ interface LatxaRequestBody {
   };
   uneko_testua?: string;
   messages?: Array<{ role: "user" | "assistant"; content: string }>;
+  pilotuak_zerrenda?: Array<{ id: string; izena: string; mota?: string; azpititulua?: string }>;
 }
 
 function stripThinkingBlocks(rawContent: string): string {
@@ -104,8 +154,13 @@ function parseLatxaJsonSafely(rawContent: string): Record<string, any> | null {
 
 export async function POST(request: Request) {
   try {
-    const auth = await requireAuth();
-    if (auth.error) return auth.error;
+    const isAuthed = await verifyEdgeSession(request);
+    if (!isAuthed) {
+      return NextResponse.json(
+        { success: false, error: "Saioa hasi behar duzu ekintza hau egiteko." },
+        { status: 401 }
+      );
+    }
 
     const apiUrl = process.env.LATXA_API_URL?.replace(/\/+$/, "");
     const apiKey = process.env.LATXA_API_KEY;
@@ -124,7 +179,6 @@ export async function POST(request: Request) {
     const body = (await request.json()) as LatxaRequestBody;
     const {
       ekintza,
-      esperimentu_id,
       eragile_izena,
       eragile_mota,
       erronka_nagusia,
@@ -134,12 +188,23 @@ export async function POST(request: Request) {
       pilotu_urratsak,
       uneko_testua,
       messages,
+      pilotuak_zerrenda,
     } = body;
 
-    // Load available pilots from database for context
-    const pilotuak = db.prepare("SELECT id, izena, azpititulua, deskribapena, mota FROM pilotuak").all() as Pilotua[];
-    const pilotuLaburpenak = pilotuak
-      .map((p) => `- ID: "${p.id}", Izena: "${p.izena}", Mota: "${p.mota}", Azalpena: "${p.azpititulua}"`)
+    const pilotuakList =
+      Array.isArray(pilotuak_zerrenda) && pilotuak_zerrenda.length > 0
+        ? pilotuak_zerrenda
+        : [
+            {
+              id: "barra-barra-txapak",
+              izena: "Euskaraz barra-barra txapak",
+              mota: "Merkataritza, ostalaritza eta harrera-guneak",
+              azpititulua:
+                "Langileek txapa bistan eramatea, herritarrek lehen hitza euskaraz egiteko konfiantza izan dezaten",
+            },
+          ];
+    const pilotuLaburpenak = pilotuakList
+      .map((p) => `- ID: "${p.id}", Izena: "${p.izena}", Mota: "${p.mota || ""}", Azalpena: "${p.azpititulua || ""}"`)
       .join("\n");
 
     let systemPrompt = "";
@@ -552,39 +617,14 @@ Nork (taldea): "${body.taldea || ""}" | Norekin (pertsonak): "${body.pertsonak |
             }
           }
 
-          // Persist Block B experiment report directly in database if esperimentu_id was provided
-          if (ekintza === "ondorioak_eta_analisia" && esperimentu_id && parsedData.ondorio_nagusia) {
-            try {
-              await syncDbFromCloud();
-              const reportWithDate = {
-                ...parsedData,
-                sortze_data: new Date().toISOString(),
-              };
-              parsedData = reportWithDate;
-              db.prepare("UPDATE esperimentuak SET ai_txostena_json = ? WHERE id = ?").run(
-                JSON.stringify(reportWithDate),
-                esperimentu_id
-              );
-              await syncDbToCloud();
-            } catch (dbErr) {
-              console.warn("Ezin izan da ai_txostena_json datu-basean gorde:", dbErr);
-            }
-          }
-
-          // Persist Block C community executive report in ui_texts
-          if (ekintza === "komunitate_txostena" && parsedData.ondorio_orokorra) {
-            try {
-              await syncDbFromCloud();
-              const reportWithDate = {
-                ...parsedData,
-                sortze_data: new Date().toISOString(),
-              };
-              parsedData = reportWithDate;
-              saveUiTexts({ komunitate_ai_txostena: JSON.stringify(reportWithDate) }, false);
-              await syncDbToCloud();
-            } catch (dbErr) {
-              console.warn("Ezin izan da komunitate_ai_txostena gorde:", dbErr);
-            }
+          if (
+            (ekintza === "ondorioak_eta_analisia" && parsedData.ondorio_nagusia) ||
+            (ekintza === "komunitate_txostena" && parsedData.ondorio_orokorra)
+          ) {
+            parsedData = {
+              ...parsedData,
+              sortze_data: new Date().toISOString(),
+            };
           }
 
           finishJson({

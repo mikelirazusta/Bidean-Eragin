@@ -640,6 +640,9 @@ export default function AdminKoadroa() {
         throw new Error(json.error || "Ezin izan da komunitate-txostena sortu.");
       }
       setCommunityReport(json.data);
+      try {
+        await updateUiTexts({ komunitate_ai_txostena: JSON.stringify(json.data) }, false);
+      } catch {}
       await refreshData();
     } catch (err) {
       console.error("Errorea komunitate txostena sortzean:", err);

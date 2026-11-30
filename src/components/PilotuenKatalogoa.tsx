@@ -280,6 +280,12 @@ export default function PilotuenKatalogoa() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ekintza: "aholkularia_eta_hipotesia",
+          pilotuak_zerrenda: pilotuak.map((p) => ({
+            id: p.id,
+            izena: p.izena,
+            mota: p.mota,
+            azpititulua: p.azpititulua,
+          })),
           eragile_izena: activeEragilea?.izena || "Entitatea",
           eragile_mota: activeEragilea?.mota || "orokorra",
           erronka_nagusia: copilotChallenge.trim(),
@@ -360,6 +366,12 @@ export default function PilotuenKatalogoa() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ekintza: "elkarrizketa",
+          pilotuak_zerrenda: pilotuak.map((p) => ({
+            id: p.id,
+            izena: p.izena,
+            mota: p.mota,
+            azpititulua: p.azpititulua,
+          })),
           eragile_izena: activeEragilea?.izena || "Entitatea",
           eragile_mota: activeEragilea?.mota || "orokorra",
           messages: updatedHistory,
