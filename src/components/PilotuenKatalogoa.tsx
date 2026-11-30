@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { callLatxaApi } from "@/lib/latxaClient";
 import {
   Sparkles,
   BadgeCheck,
@@ -275,26 +276,21 @@ export default function PilotuenKatalogoa() {
     setCopilotHistory(newHistory);
 
     try {
-      const res = await fetch("/api/ai/latxa", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ekintza: "aholkularia_eta_hipotesia",
-          pilotuak_zerrenda: pilotuak.map((p) => ({
-            id: p.id,
-            izena: p.izena,
-            mota: p.mota,
-            azpititulua: p.azpititulua,
-          })),
-          eragile_izena: activeEragilea?.izena || "Entitatea",
-          eragile_mota: activeEragilea?.mota || "orokorra",
-          erronka_nagusia: copilotChallenge.trim(),
-          messages: newHistory,
-        }),
+      const json = await callLatxaApi<NonNullable<typeof copilotResult>>({
+        ekintza: "aholkularia_eta_hipotesia",
+        pilotuak_zerrenda: pilotuak.map((p) => ({
+          id: p.id,
+          izena: p.izena,
+          mota: p.mota,
+          azpititulua: p.azpititulua,
+        })),
+        eragile_izena: activeEragilea?.izena || "Entitatea",
+        eragile_mota: activeEragilea?.mota || "orokorra",
+        erronka_nagusia: copilotChallenge.trim(),
+        messages: newHistory,
       });
 
-      const json = await res.json();
-      if (!res.ok || !json.success || !json.data) {
+      if (!json.success || !json.data) {
         throw new Error(json.error || "Ezin izan da Latxaren erantzuna jaso.");
       }
 
@@ -361,25 +357,20 @@ export default function PilotuenKatalogoa() {
     setCopilotHistory(updatedHistory);
 
     try {
-      const res = await fetch("/api/ai/latxa", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ekintza: "elkarrizketa",
-          pilotuak_zerrenda: pilotuak.map((p) => ({
-            id: p.id,
-            izena: p.izena,
-            mota: p.mota,
-            azpititulua: p.azpititulua,
-          })),
-          eragile_izena: activeEragilea?.izena || "Entitatea",
-          eragile_mota: activeEragilea?.mota || "orokorra",
-          messages: updatedHistory,
-        }),
+      const json = await callLatxaApi<NonNullable<typeof copilotResult>>({
+        ekintza: "elkarrizketa",
+        pilotuak_zerrenda: pilotuak.map((p) => ({
+          id: p.id,
+          izena: p.izena,
+          mota: p.mota,
+          azpititulua: p.azpititulua,
+        })),
+        eragile_izena: activeEragilea?.izena || "Entitatea",
+        eragile_mota: activeEragilea?.mota || "orokorra",
+        messages: updatedHistory,
       });
 
-      const json = await res.json();
-      if (!res.ok || !json.success || !json.data) {
+      if (!json.success || !json.data) {
         throw new Error(json.error || "Ezin izan da Latxaren erantzuna jaso.");
       }
 
@@ -411,32 +402,28 @@ export default function PilotuenKatalogoa() {
       `Gure ustez, ${copilotResult.taldea || "lantaldeak"} ${copilotResult.pertsonak || "bezeroekin"} ${copilotResult.gunea || "gunean"} dinamika aktibatuta, euskararen erabilera %${copilotResult.xede_portzentajea || 20} igoko da.`;
 
     try {
-      const res = await fetch("/api/ai/latxa", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ekintza: "hobetu_hipotesia",
-          uneko_testua: currentHypoText,
-          eragile_izena: activeEragilea?.izena || "Entitatea",
-          eragile_mota: activeEragilea?.mota || "orokorra",
-          erronka_nagusia: copilotChallenge.trim(),
-          pilotu_izena:
-            copilotChoice === "berria"
-              ? copilotResult.pilotu_berria?.izena
-              : pilotuak.find((p) => p.id === copilotResult.pilotu_id)?.izena,
-          taldea: copilotResult.taldea,
-          pertsonak: copilotResult.pertsonak,
-          gunea: copilotResult.gunea,
-          xede_portzentajea: copilotResult.xede_portzentajea,
-        }),
+      const json = await callLatxaApi<{ hipotesi_hobetua?: string; azalpena?: string }>({
+        ekintza: "hobetu_hipotesia",
+        uneko_testua: currentHypoText,
+        eragile_izena: activeEragilea?.izena || "Entitatea",
+        eragile_mota: activeEragilea?.mota || "orokorra",
+        erronka_nagusia: copilotChallenge.trim(),
+        pilotu_izena:
+          copilotChoice === "berria"
+            ? copilotResult.pilotu_berria?.izena
+            : pilotuak.find((p) => p.id === copilotResult.pilotu_id)?.izena,
+        taldea: copilotResult.taldea,
+        pertsonak: copilotResult.pertsonak,
+        gunea: copilotResult.gunea,
+        xede_portzentajea: copilotResult.xede_portzentajea,
       });
-      const json = await res.json();
-      if (res.ok && json.success && json.data?.hipotesi_hobetua) {
+      if (json.success && json.data?.hipotesi_hobetua) {
+        const improvedHypo = json.data.hipotesi_hobetua;
         setCopilotResult((prev) =>
           prev
             ? {
                 ...prev,
-                hipotesia: json.data.hipotesi_hobetua,
+                hipotesia: improvedHypo,
               }
             : prev
         );

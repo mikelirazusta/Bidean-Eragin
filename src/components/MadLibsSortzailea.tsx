@@ -18,6 +18,7 @@ import {
   Lightbulb,
 } from "lucide-react";
 import type { Pilotua } from "@/lib/db";
+import { callLatxaApi } from "@/lib/latxaClient";
 import { useApp } from "@/context/AppContext";
 
 interface MadLibsProps {
@@ -95,22 +96,24 @@ export default function MadLibsSortzailea({ pilotu, onClose }: MadLibsProps) {
     } catch {}
 
     try {
-      const res = await fetch("/api/ai/latxa", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ekintza: "aholkularia_eta_hipotesia",
-          eragile_izena: activeEragilea?.izena || "Entitatea",
-          eragile_mota: activeEragilea?.mota || "orokorra",
-          erronka_nagusia: activeEragilea?.erronka_nagusia || "Euskarazko elkarrizketak piztea",
-          pilotu_id: pilotu.id,
-          pilotu_izena: pilotu.izena,
-          pilotu_deskribapena: pilotu.deskribapena,
-          pilotu_urratsak: parsedUrratsak,
-        }),
+      const json = await callLatxaApi<{
+        taldea?: string;
+        pertsonak?: string;
+        gunea?: string;
+        xede_portzentajea?: number;
+        hipotesia?: string;
+        aholkua?: string;
+      }>({
+        ekintza: "aholkularia_eta_hipotesia",
+        eragile_izena: activeEragilea?.izena || "Entitatea",
+        eragile_mota: activeEragilea?.mota || "orokorra",
+        erronka_nagusia: activeEragilea?.erronka_nagusia || "Euskarazko elkarrizketak piztea",
+        pilotu_id: pilotu.id,
+        pilotu_izena: pilotu.izena,
+        pilotu_deskribapena: pilotu.deskribapena,
+        pilotu_urratsak: parsedUrratsak,
       });
 
-      const json = await res.json();
       if (json.success && json.data) {
         if (json.data.taldea) setTaldea(json.data.taldea);
         if (json.data.pertsonak) setPertsonak(json.data.pertsonak);
@@ -134,26 +137,21 @@ export default function MadLibsSortzailea({ pilotu, onClose }: MadLibsProps) {
           ? customHypothesis.trim()
           : `Gure ustez, ${taldea || "..."} ${pertsonak || "..."}, ${gunea || "..."} ${ekintza}, euskararen erabilera ${metrika} puntu igoko da (adib. %30etik %${30 + metrika}era).`;
 
-      const res = await fetch("/api/ai/latxa", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ekintza: "hobetu_hipotesia",
-          uneko_testua: currentText,
-          eragile_izena: activeEragilea?.izena || "Entitatea",
-          eragile_mota: activeEragilea?.mota || "orokorra",
-          erronka_nagusia: activeEragilea?.erronka_nagusia || "",
-          pilotu_id: pilotu.id,
-          pilotu_izena: pilotu.izena,
-          taldea,
-          pertsonak,
-          gunea,
-          xede_portzentajea: metrika,
-        }),
+      const json = await callLatxaApi<{ hipotesi_hobetua?: string; azalpena?: string }>({
+        ekintza: "hobetu_hipotesia",
+        uneko_testua: currentText,
+        eragile_izena: activeEragilea?.izena || "Entitatea",
+        eragile_mota: activeEragilea?.mota || "orokorra",
+        erronka_nagusia: activeEragilea?.erronka_nagusia || "",
+        pilotu_id: pilotu.id,
+        pilotu_izena: pilotu.izena,
+        taldea,
+        pertsonak,
+        gunea,
+        xede_portzentajea: metrika,
       });
 
-      const json = await res.json();
-      if (res.ok && json.success && json.data?.hipotesi_hobetua) {
+      if (json.success && json.data?.hipotesi_hobetua) {
         setCustomHypothesis(json.data.hipotesi_hobetua);
         setIsCustomMode(true);
         if (json.data.azalpena) {

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { callLatxaApi } from "@/lib/latxaClient";
 import {
   Sparkles,
   TrendingUp,
@@ -241,24 +242,19 @@ export default function ZentroDashboard() {
     setIsImprovingHypoWithLatxa(true);
     try {
       const currentText = mode === "edit" ? editHipotesiaText : quickHipotesia;
-      const res = await fetch("/api/ai/latxa", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ekintza: "hobetu_hipotesia",
-          uneko_testua: currentText,
-          eragile_izena: activeEragilea?.izena || "Entitatea",
-          eragile_mota: activeEragilea?.mota || "orokorra",
-          erronka_nagusia: activeEragilea?.erronka_nagusia || "",
-          pilotu_izena: currentExp?.pilotu_izena || "Esku-hartze pilotua",
-          taldea: mode === "edit" ? editTaldeaText : activeEragilea?.izena,
-          pertsonak: mode === "edit" ? editPertsonakText : "herritarrekin",
-          gunea: mode === "edit" ? editGuneaText : quickGunea,
-          xede_portzentajea: mode === "edit" ? editXedeaNum : quickXedea,
-        }),
+      const json = await callLatxaApi<{ hipotesi_hobetua?: string }>({
+        ekintza: "hobetu_hipotesia",
+        uneko_testua: currentText,
+        eragile_izena: activeEragilea?.izena || "Entitatea",
+        eragile_mota: activeEragilea?.mota || "orokorra",
+        erronka_nagusia: activeEragilea?.erronka_nagusia || "",
+        pilotu_izena: currentExp?.pilotu_izena || "Esku-hartze pilotua",
+        taldea: mode === "edit" ? editTaldeaText : activeEragilea?.izena,
+        pertsonak: mode === "edit" ? editPertsonakText : "herritarrekin",
+        gunea: mode === "edit" ? editGuneaText : quickGunea,
+        xede_portzentajea: mode === "edit" ? editXedeaNum : quickXedea,
       });
-      const json = await res.json();
-      if (res.ok && json.success && json.data?.hipotesi_hobetua) {
+      if (json.success && json.data?.hipotesi_hobetua) {
         if (mode === "edit") {
           setEditHipotesiaText(json.data.hipotesi_hobetua);
         } else {
@@ -443,65 +439,67 @@ export default function ZentroDashboard() {
     }
 
     try {
-      const res = await fetch("/api/ai/latxa", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ekintza: "ondorioak_eta_analisia",
-          esperimentu_id: currentExp.id,
-          eragile_izena: activeEragilea?.izena || "Entitatea",
-          erronka_nagusia: activeEragilea?.erronka_nagusia || "",
-          pilotu_izena: currentExp.pilotu_izena || "Esku-hartze pilotua",
-          hipotesia: currentExp.hipotesia,
-          t0_stats: t0Stats
-            ? {
-                pct: t0Stats.pct,
-                count: t0Stats.count,
-                euskaraz: t0Stats.totalEuskaraz,
-                total: t0Stats.totalInteractions,
-                wilson_behea: Math.round(t0Stats.wilson.behea * 1000) / 10,
-                wilson_goia: Math.round(t0Stats.wilson.goia * 1000) / 10,
-              }
-            : null,
-          t1_stats: t1Stats
-            ? {
-                pct: t1Stats.pct,
-                count: t1Stats.count,
-                euskaraz: t1Stats.totalEuskaraz,
-                total: t1Stats.totalInteractions,
-                gain: immediateGain ?? undefined,
-                wilson_behea: Math.round(t1Stats.wilson.behea * 1000) / 10,
-                wilson_goia: Math.round(t1Stats.wilson.goia * 1000) / 10,
-              }
-            : null,
-          t2_stats: t2Stats
-            ? {
-                pct: t2Stats.pct,
-                count: t2Stats.count,
-                euskaraz: t2Stats.totalEuskaraz,
-                total: t2Stats.totalInteractions,
-                gain: sustainedGain ?? undefined,
-                wilson_behea: Math.round(t2Stats.wilson.behea * 1000) / 10,
-                wilson_goia: Math.round(t2Stats.wilson.goia * 1000) / 10,
-              }
-            : null,
-          aldea_tartea: primaryDiff
-            ? {
-                d: Math.round(primaryDiff.d * 1000) / 10,
-                behea: Math.round(primaryDiff.behea * 1000) / 10,
-                goia: Math.round(primaryDiff.goia * 1000) / 10,
-                etiketa: t2Stats && !isT2Kentzea ? "T2 − T0" : "T1 − T0",
-              }
-            : null,
-          ondorioa_testua: primaryOndorioa?.testua,
-          semaforoa_egoera: `${activePhase}: ${activeSemaforoa.kolorea} — ${activeSemaforoa.mezua}`,
-          abisuak: abisuakList,
-          oharrak_zerrenda: oharrakList,
-        }),
+      const json = await callLatxaApi<{
+        ondorio_nagusia?: string;
+        oharren_analisia?: string;
+        balorazio_kuantitatiboa?: string;
+        hurrengo_urratsak?: string[];
+        txosten_laburpena?: string;
+        sortze_data?: string;
+      }>({
+        ekintza: "ondorioak_eta_analisia",
+        esperimentu_id: currentExp.id,
+        eragile_izena: activeEragilea?.izena || "Entitatea",
+        erronka_nagusia: activeEragilea?.erronka_nagusia || "",
+        pilotu_izena: currentExp.pilotu_izena || "Esku-hartze pilotua",
+        hipotesia: currentExp.hipotesia,
+        t0_stats: t0Stats
+          ? {
+              pct: t0Stats.pct,
+              count: t0Stats.count,
+              euskaraz: t0Stats.totalEuskaraz,
+              total: t0Stats.totalInteractions,
+              wilson_behea: Math.round(t0Stats.wilson.behea * 1000) / 10,
+              wilson_goia: Math.round(t0Stats.wilson.goia * 1000) / 10,
+            }
+          : null,
+        t1_stats: t1Stats
+          ? {
+              pct: t1Stats.pct,
+              count: t1Stats.count,
+              euskaraz: t1Stats.totalEuskaraz,
+              total: t1Stats.totalInteractions,
+              gain: immediateGain ?? undefined,
+              wilson_behea: Math.round(t1Stats.wilson.behea * 1000) / 10,
+              wilson_goia: Math.round(t1Stats.wilson.goia * 1000) / 10,
+            }
+          : null,
+        t2_stats: t2Stats
+          ? {
+              pct: t2Stats.pct,
+              count: t2Stats.count,
+              euskaraz: t2Stats.totalEuskaraz,
+              total: t2Stats.totalInteractions,
+              gain: sustainedGain ?? undefined,
+              wilson_behea: Math.round(t2Stats.wilson.behea * 1000) / 10,
+              wilson_goia: Math.round(t2Stats.wilson.goia * 1000) / 10,
+            }
+          : null,
+        aldea_tartea: primaryDiff
+          ? {
+              d: Math.round(primaryDiff.d * 1000) / 10,
+              behea: Math.round(primaryDiff.behea * 1000) / 10,
+              goia: Math.round(primaryDiff.goia * 1000) / 10,
+              etiketa: t2Stats && !isT2Kentzea ? "T2 − T0" : "T1 − T0",
+            }
+          : null,
+        ondorioa_testua: primaryOndorioa?.testua,
+        semaforoa_egoera: `${activePhase}: ${activeSemaforoa.kolorea} — ${activeSemaforoa.mezua}`,
+        abisuak: abisuakList,
+        oharrak_zerrenda: oharrakList,
       });
 
-      const json = await res.json();
-      if (!res.ok || !json.success || !json.data) {
+      if (!json.success || !json.data) {
         throw new Error(json.error || "Ezin izan da Latxaren analisia jaso.");
       }
 

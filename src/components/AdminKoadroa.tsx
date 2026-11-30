@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { callLatxaApi } from "@/lib/latxaClient";
 import {
   ShieldCheck,
   Building2,
@@ -529,24 +530,19 @@ export default function AdminKoadroa() {
     const t2 = calcSimplePhase("T2");
 
     try {
-      const res = await fetch("/api/ai/latxa", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ekintza: "sortu_nudge_mezua",
-          eragile_izena: selectedEragileForNudge.izena,
-          eragile_mota: selectedEragileForNudge.mota,
-          erronka_nagusia: selectedEragileForNudge.erronka_nagusia,
-          pilotu_izena: exp?.pilotu_izena || "Esku-hartze pilotua",
-          hipotesia: exp?.hipotesia || "",
-          nudge_mota: nudgeType,
-          t0_stats: t0,
-          t1_stats: t1 ? { ...t1, gain: t0 ? t1.pct - t0.pct : 0 } : null,
-          t2_stats: t2 ? { ...t2, gain: t0 ? t2.pct - t0.pct : 0 } : null,
-        }),
+      const json = await callLatxaApi<{ titulua?: string; mezua?: string }>({
+        ekintza: "sortu_nudge_mezua",
+        eragile_izena: selectedEragileForNudge.izena,
+        eragile_mota: selectedEragileForNudge.mota,
+        erronka_nagusia: selectedEragileForNudge.erronka_nagusia,
+        pilotu_izena: exp?.pilotu_izena || "Esku-hartze pilotua",
+        hipotesia: exp?.hipotesia || "",
+        nudge_mota: nudgeType,
+        t0_stats: t0,
+        t1_stats: t1 ? { ...t1, gain: t0 ? t1.pct - t0.pct : 0 } : null,
+        t2_stats: t2 ? { ...t2, gain: t0 ? t2.pct - t0.pct : 0 } : null,
       });
-      const json = await res.json();
-      if (res.ok && json.success && json.data) {
+      if (json.success && json.data) {
         if (json.data.titulua) setNudgeTitle(json.data.titulua);
         if (json.data.mezua) setNudgeMessage(json.data.mezua);
       }
@@ -617,26 +613,28 @@ export default function AdminKoadroa() {
       });
 
     try {
-      const res = await fetch("/api/ai/latxa", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ekintza: "komunitate_txostena",
-          komunitate_datuak: {
-            eragile_kopurua: eragileak.length,
-            esperimentu_kopurua: esperimentuak.length,
-            neurketa_kopurua: neurketak.length,
-            elkarrizketa_guztira: totalInteractionsAll,
-            global_t0_pct: calcGlobalPhasePct("T0"),
-            global_t1_pct: calcGlobalPhasePct("T1"),
-            global_t2_pct: calcGlobalPhasePct("T2"),
-            eragile_laburpenak: eragileLaburpenak,
-          },
-          oharrak_zerrenda: oharrakZerrenda,
-        }),
+      const json = await callLatxaApi<{
+        ondorio_orokorra?: string;
+        joera_kualitatiboak?: string;
+        arrakasta_gakoak?: string;
+        gomendio_estrategikoak?: string[];
+        txosten_exekutiboa?: string;
+        sortze_data?: string;
+      }>({
+        ekintza: "komunitate_txostena",
+        komunitate_datuak: {
+          eragile_kopurua: eragileak.length,
+          esperimentu_kopurua: esperimentuak.length,
+          neurketa_kopurua: neurketak.length,
+          elkarrizketa_guztira: totalInteractionsAll,
+          global_t0_pct: calcGlobalPhasePct("T0"),
+          global_t1_pct: calcGlobalPhasePct("T1"),
+          global_t2_pct: calcGlobalPhasePct("T2"),
+          eragile_laburpenak: eragileLaburpenak,
+        },
+        oharrak_zerrenda: oharrakZerrenda,
       });
-      const json = await res.json();
-      if (!res.ok || !json.success || !json.data) {
+      if (!json.success || !json.data) {
         throw new Error(json.error || "Ezin izan da komunitate-txostena sortu.");
       }
       setCommunityReport(json.data);
