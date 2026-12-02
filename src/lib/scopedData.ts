@@ -18,7 +18,13 @@ export interface ScopedBootstrapData {
 }
 
 export function getScopedBootstrapData(session: SessionPayload | null): ScopedBootstrapData {
-  const uiTexts = getUiTexts();
+  const rawUiTexts = getUiTexts();
+  const uiTexts: Record<string, string> = {};
+  for (const [k, v] of Object.entries(rawUiTexts)) {
+    if (!k.startsWith("__")) {
+      uiTexts[k] = v;
+    }
+  }
 
   // Never leak entities, emails, experiments, measurements or nudges to unauthenticated visitors
   if (!session) {
