@@ -76,6 +76,7 @@ export default function PilotuenKatalogoa() {
     eragileak,
     esperimentuak,
     neurketak,
+    pilotuEmaitzak: serverPilotuEmaitzak,
     activeEragilea,
     currentUser,
     createPilotua,
@@ -124,7 +125,28 @@ export default function PilotuenKatalogoa() {
   };
 
   // Pilotu / hipotesi bakoitzaren emaitza bateratuak (ZIKLOA OSATU DUTENAK BAKARRIK)
+  // Zerbitzarian kalkulatutako komunitate osoko datu agregatu eta anonimoak erabiltzen dira
+  // (admin zein entitate arruntek emaitza bateratu berberak ikus ditzaten).
   const pilotuEmaitzak = React.useMemo(() => {
+    if (serverPilotuEmaitzak && serverPilotuEmaitzak.length > 0) {
+      return serverPilotuEmaitzak
+        .map((stat) => {
+          const pilotu = pilotuak.find((p) => p.id === stat.pilotu_id);
+          if (!pilotu) return null;
+          return {
+            pilotu,
+            esperimentuKopurua: stat.esperimentuKopurua,
+            neurketaKopurua: stat.neurketaKopurua,
+            elkarrizketaKopurua: stat.elkarrizketaKopurua,
+            eraginPuntu: stat.eraginPuntu,
+            diff: stat.diff,
+            konfiantza: stat.konfiantza,
+            konfiantzaRank: stat.konfiantzaRank,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+    }
+
     return pilotuak
       .map((pilotu) => {
         const completedExps = esperimentuak.filter(
@@ -180,7 +202,7 @@ export default function PilotuenKatalogoa() {
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [pilotuak, esperimentuak, neurketak]);
+  }, [pilotuak, esperimentuak, neurketak, serverPilotuEmaitzak]);
 
   const filteredPilotuEmaitzak = React.useMemo(() => {
     const q = hypoSearch.trim().toLowerCase();

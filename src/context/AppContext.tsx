@@ -11,6 +11,7 @@ import type {
   Nudge,
   User,
 } from "@/lib/db";
+import type { PilotuEmaitzaAgregatua } from "@/lib/scopedData";
 import {
   getPendingNeurketak,
   savePendingNeurketa,
@@ -144,6 +145,7 @@ interface AppContextType {
   esperimentuak: (Esperimentua & { eragile_izena?: string })[];
   neurketak: Neurketa[];
   nudges: Nudge[];
+  pilotuEmaitzak: PilotuEmaitzaAgregatua[];
   uiTexts: Record<string, string>;
   updateUiTexts: (updates: Record<string, string>, resetAll?: boolean) => Promise<boolean>;
   isLoading: boolean;
@@ -316,6 +318,7 @@ interface AppProviderProps {
     esperimentuak: (Esperimentua & { eragile_izena?: string })[];
     neurketak: Neurketa[];
     nudges: Nudge[];
+    pilotuEmaitzak?: PilotuEmaitzaAgregatua[];
     uiTexts?: Record<string, string>;
   };
 }
@@ -361,6 +364,9 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
   const [esperimentuak, setEsperimentuak] = useState<(Esperimentua & { eragile_izena?: string })[]>(initialData?.esperimentuak || []);
   const [neurketak, setNeurketak] = useState<Neurketa[]>(initialData?.neurketak || []);
   const [nudges, setNudges] = useState<Nudge[]>(initialData?.nudges || []);
+  const [pilotuEmaitzak, setPilotuEmaitzak] = useState<PilotuEmaitzaAgregatua[]>(
+    initialData?.pilotuEmaitzak || []
+  );
   const [uiTexts, setUiTexts] = useState<Record<string, string>>({
     ...DEFAULT_UI_TEXTS,
     ...(initialData?.uiTexts || {}),
@@ -529,6 +535,9 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         setEsperimentuak(json.data.esperimentuak || []);
         setNeurketak(json.data.neurketak || []);
         setNudges(json.data.nudges || []);
+        if (Array.isArray(json.data.pilotuEmaitzak)) {
+          setPilotuEmaitzak(json.data.pilotuEmaitzak);
+        }
         if (json.data.uiTexts && typeof json.data.uiTexts === "object") {
           setUiTexts({ ...DEFAULT_UI_TEXTS, ...json.data.uiTexts });
         }
@@ -1378,6 +1387,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         esperimentuak,
         neurketak,
         nudges,
+        pilotuEmaitzak,
         uiTexts,
         updateUiTexts,
         isLoading,

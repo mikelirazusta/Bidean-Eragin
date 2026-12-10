@@ -13,6 +13,7 @@ export default async function Home() {
     esperimentuak: [],
     neurketak: [],
     nudges: [],
+    pilotuEmaitzak: [],
     uiTexts: {},
   };
 

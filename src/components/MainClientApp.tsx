@@ -12,6 +12,7 @@ import PWAInitializer from "@/components/PWAInitializer";
 import ToastContainer from "@/components/ToastContainer";
 import { LogOut } from "lucide-react";
 import type { Pilotua, Eragilea, Esperimentua, Neurketa, Nudge } from "@/lib/db";
+import type { PilotuEmaitzaAgregatua } from "@/lib/scopedData";
 
 interface MainClientAppProps {
   initialData?: {
@@ -20,6 +21,7 @@ interface MainClientAppProps {
     esperimentuak: (Esperimentua & { eragile_izena?: string })[];
     neurketak: Neurketa[];
     nudges: Nudge[];
+    pilotuEmaitzak?: PilotuEmaitzaAgregatua[];
     uiTexts?: Record<string, string>;
   };
 }
