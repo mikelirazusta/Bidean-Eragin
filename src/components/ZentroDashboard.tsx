@@ -744,6 +744,80 @@ export default function ZentroDashboard() {
     <>
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 print:hidden">
       
+      {/* Esperimentuen hautatzailea / historiala (entitateak pilotu bat baino gehiago baditu) */}
+      {orgExperiments.length > 1 && (
+        <div className="mb-6 bg-white rounded-2xl p-3.5 border border-line shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+              Zure esperimentuak ({orgExperiments.length}) — aukeratu ikusteko:
+            </span>
+            {!orgExperiments.some((e) => e.estatusa !== "Amaituta") && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("katalogoa")}
+                className="text-xs font-bold text-euskara hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Hasi pilotu berri bat
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {orgExperiments.map((exp) => {
+              const isSelected = exp.id === currentExp?.id;
+              const isDone = exp.estatusa === "Amaituta";
+              const dateLabel = exp.hasiera_data
+                ? new Date(exp.hasiera_data).toLocaleDateString("eu-ES", {
+                    year: "numeric",
+                    month: "short",
+                    day: "numeric",
+                  })
+                : "";
+              return (
+                <button
+                  key={exp.id}
+                  type="button"
+                  onClick={() => setSelectedExpId(exp.id)}
+                  className={`px-3 py-2 rounded-xl border text-left transition cursor-pointer flex items-center gap-2 ${
+                    isSelected
+                      ? "bg-sea text-white border-sea shadow-xs"
+                      : "bg-paper hover:bg-sand text-ink border-line"
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs font-bold leading-tight">
+                      {exp.pilotu_izena || "Esperimentua"}
+                    </div>
+                    {dateLabel && (
+                      <div
+                        className={`text-[10px] mt-0.5 ${
+                          isSelected ? "text-white/80" : "text-ink-muted"
+                        }`}
+                      >
+                        {dateLabel}
+                      </div>
+                    )}
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      isDone
+                        ? isSelected
+                          ? "bg-white/20 text-white"
+                          : "bg-euskara/10 text-euskara"
+                        : isSelected
+                        ? "bg-amber-400/25 text-white"
+                        : "bg-amber-100 text-amber-900"
+                    }`}
+                  >
+                    {isDone ? "Amaituta" : "Martxan"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Top Organization Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 pb-5 border-b border-line">
         <div>

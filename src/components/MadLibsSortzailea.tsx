@@ -27,7 +27,10 @@ interface MadLibsProps {
 }
 
 export default function MadLibsSortzailea({ pilotu, onClose }: MadLibsProps) {
-  const { createEsperimentua, activeEragilea } = useApp();
+  const { createEsperimentua, activeEragilea, esperimentuak, setActiveTab } = useApp();
+  const activeRunningExp = esperimentuak.find(
+    (e) => e.eragile_id === activeEragilea?.id && e.estatusa !== "Amaituta"
+  );
 
   // Smart presets based on pilot type or organization type
   const isIkastetxe = activeEragilea?.mota === "ikastetxea";
@@ -178,6 +181,7 @@ export default function MadLibsSortzailea({ pilotu, onClose }: MadLibsProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (activeRunningExp) return;
     setIsSubmitting(true);
 
     const protokoloaJson =
@@ -241,6 +245,27 @@ export default function MadLibsSortzailea({ pilotu, onClose }: MadLibsProps) {
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
+          {activeRunningExp && (
+            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2">
+              <p className="font-bold">
+                Dagoeneko baduzu esperimentu aktibo bat martxan ({activeRunningExp.pilotu_izena || "uneko pilotua"}).
+              </p>
+              <p className="text-amber-900">
+                Pilotu berri bat probatu aurretik, amaitu edo itxi uneko esperimentua zure paneletik (ezin dira bi aldi berean izan).
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  setActiveTab("panela");
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-900 text-white font-bold text-[11px] cursor-pointer hover:opacity-95"
+              >
+                Joan uneko esperimentura
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
           
           {/* Mad Libs Guided Builder Card */}
           <div className="bg-paper border border-line/90 rounded-2xl p-5 shadow-inner">
@@ -622,7 +647,7 @@ export default function MadLibsSortzailea({ pilotu, onClose }: MadLibsProps) {
 
             <button
               type="submit"
-              disabled={isSubmitting || !taldea.trim() || !gunea.trim()}
+              disabled={isSubmitting || Boolean(activeRunningExp) || !taldea.trim() || !gunea.trim()}
               className="px-6 py-3 rounded-2xl bg-euskara hover:opacity-95 text-white font-bold text-sm shadow-lg shadow-xs flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
             >
               <span>{isSubmitting ? "Gordetzen..." : "Gorde esperimentua eta hasi T0"}</span>

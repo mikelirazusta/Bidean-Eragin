@@ -871,6 +871,8 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         }
         triggerConfetti();
         return json.data;
+      } else if (json.error) {
+        showToast(json.error, "error");
       }
     } catch (e) {
       console.error("Errorea esperimentua sortzean:", e);

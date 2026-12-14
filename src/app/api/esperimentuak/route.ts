@@ -34,6 +34,20 @@ export async function POST(request: Request) {
       );
     }
 
+    const existingActive = db
+      .prepare("SELECT id, estatusa FROM esperimentuak WHERE eragile_id = ?")
+      .all(eragile_id) as Array<{ id: string; estatusa: string }>;
+    if (existingActive.some((e) => e.estatusa !== "Amaituta")) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Entitate honek badu dagoeneko esperimentu aktibo bat martxan. Amaitu edo itxi uneko esperimentua pilotu berri bat hasi aurretik.",
+        },
+        { status: 409 }
+      );
+    }
+
     const id = "exp-" + Date.now();
     const hasiera_data = new Date().toISOString();
     const initialFaseakJson = JSON.stringify([{ fasea: "T0", hasiera: hasiera_data }]);
