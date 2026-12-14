@@ -149,6 +149,12 @@ export async function PATCH(request: Request) {
       "UPDATE eragileak SET izena = ?, mota = ?, arduraduna = ?, email = ?, erronka_nagusia = ?, publikoa = ?, behatzaileak_json = ? WHERE id = ?"
     ).run(updatedIzena, updatedMota, updatedArduraduna, updatedEmail, updatedErronka, updatedPublikoa, updatedBehatzaileakJson, id);
 
+    // gune_taldea eremua admin-ek bakarrik edita dezake (§6)
+    if (auth.session.role === "admin" && body.gune_taldea !== undefined) {
+      const cleanGuneTaldea = String(body.gune_taldea || "").trim() || null;
+      db.prepare("UPDATE eragileak SET gune_taldea = ? WHERE id = ?").run(cleanGuneTaldea, id);
+    }
+
     // Sync or create shop user account if email is set
     if (updatedEmail) {
       const cleanEmail = updatedEmail.toLowerCase();

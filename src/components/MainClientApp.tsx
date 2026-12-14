@@ -12,7 +12,8 @@ import PWAInitializer from "@/components/PWAInitializer";
 import ToastContainer from "@/components/ToastContainer";
 import { LogOut } from "lucide-react";
 import type { Pilotua, Eragilea, Esperimentua, Neurketa, Nudge } from "@/lib/db";
-import type { PilotuEmaitzaAgregatua } from "@/lib/scopedData";
+import type { PilotuEmaitzaAgregatua, LiburutegiPilotuEmaitza } from "@/lib/scopedData";
+import type { EgunBerekoAbisua } from "@/lib/estatistika";
 
 interface MainClientAppProps {
   initialData?: {
@@ -22,6 +23,8 @@ interface MainClientAppProps {
     neurketak: Neurketa[];
     nudges: Nudge[];
     pilotuEmaitzak?: PilotuEmaitzaAgregatua[];
+    liburutegiEmaitzak?: LiburutegiPilotuEmaitza[];
+    egunBerekoAbisuak?: EgunBerekoAbisua[];
     uiTexts?: Record<string, string>;
   };
 }

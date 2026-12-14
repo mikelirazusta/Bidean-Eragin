@@ -38,6 +38,7 @@ import {
 import { useApp, getPublicEragileLabel, formatBehatzaileaDisplay } from "@/context/AppContext";
 import type { Esperimentua, Neurketa } from "@/lib/db";
 import TxostenInprimagarria from "@/components/TxostenInprimagarria";
+import SaioXehakapenGrafikoa from "@/components/SaioXehakapenGrafikoa";
 import {
   wilson,
   wilsonMarjinaPuntu,
@@ -49,7 +50,14 @@ import {
   parseProtokoloa,
   neurketaEgoera,
   faseSemaforoa,
+  egunakBatu,
+  gainsakabanaketa,
+  laginEraginkorra,
+  bakarkakoSemaforoa,
+  konparazioSemaforoa,
   type WilsonTartea,
+  type EgunDatua,
+  type Fasea,
 } from "@/lib/estatistika";
 
 export interface PhaseStats {
@@ -65,7 +73,7 @@ export interface PhaseStats {
   neurketak: Neurketa[];
 }
 
-function computePhaseStats(list: Neurketa[], phase: "T0" | "T1" | "T2"): PhaseStats | null {
+function computePhaseStats(list: Neurketa[], phase: "T0" | "T1" | "T2", phi = 1): PhaseStats | null {
   const phaseList = list.filter((n) => n.unea === phase);
   if (phaseList.length === 0) return null;
 
@@ -78,6 +86,8 @@ function computePhaseStats(list: Neurketa[], phase: "T0" | "T1" | "T2"): PhaseSt
     totalInteractions > 0
       ? Math.round((totalEuskaraz / totalInteractions) * 1000) / 10
       : 0;
+  const eff = laginEraginkorra(totalEuskaraz, totalInteractions, phi);
+  const w = wilson(eff.xe, eff.ne) || { p: 0, behea: 0, goia: 0 };
 
   return {
     unea: phase,
@@ -88,7 +98,7 @@ function computePhaseStats(list: Neurketa[], phase: "T0" | "T1" | "T2"): PhaseSt
     totalElebi,
     totalInteractions,
     pct,
-    wilson: wilson(totalEuskaraz, totalInteractions),
+    wilson: w,
     neurketak: phaseList,
   };
 }
@@ -100,6 +110,7 @@ export default function ZentroDashboard() {
     esperimentuak,
     neurketak,
     nudges,
+    egunBerekoAbisuak,
     markNudgeRead,
     setActiveTab,
     setObservationConfig,
@@ -346,51 +357,79 @@ export default function ZentroDashboard() {
     (n) => n.esperimentu_id === currentExp?.id
   );
 
-  // Compute Phase Statistics (Aggregated & Averaged across multiple sessions)
-  const t0Stats = computePhaseStats(expNeurketak, "T0");
-  const t1Stats = computePhaseStats(expNeurketak, "T1");
-  const t2Stats = computePhaseStats(expNeurketak, "T2");
+  // §1: Egun bereko saioak batu eta gainsakabanaketa (φ) kalkulatu
+  const expFaseak: Record<Fasea, EgunDatua[]> = {
+    T0: egunakBatu(expNeurketak.filter((n) => n.unea === "T0")),
+    T1: egunakBatu(expNeurketak.filter((n) => n.unea === "T1")),
+    T2: egunakBatu(expNeurketak.filter((n) => n.unea === "T2")),
+  };
+  const expPhi = gainsakabanaketa(expFaseak);
+
+  // Compute Phase Statistics (puntu-estimazioa bera, zalantza φ-rekin zuzendua)
+  const t0Stats = computePhaseStats(expNeurketak, "T0", expPhi);
+  const t1Stats = computePhaseStats(expNeurketak, "T1", expPhi);
+  const t2Stats = computePhaseStats(expNeurketak, "T2", expPhi);
 
   const t0Pct = t0Stats ? t0Stats.pct : null;
   const t1Pct = t1Stats ? t1Stats.pct : null;
   const t2Pct = t2Stats ? t2Stats.pct : null;
 
-  // Growth calculations (Newcombe intervals & percentage points)
-  const t1VsT0 =
-    t0Stats && t1Stats
-      ? aldea(
-          t0Stats.totalEuskaraz,
-          t0Stats.totalInteractions,
-          t1Stats.totalEuskaraz,
-          t1Stats.totalInteractions
-        )
-      : null;
-  const t2VsT0 =
-    t0Stats && t2Stats
-      ? aldea(
-          t0Stats.totalEuskaraz,
-          t0Stats.totalInteractions,
-          t2Stats.totalEuskaraz,
-          t2Stats.totalInteractions
-        )
-      : null;
-  const t2VsT1 =
-    t1Stats && t2Stats
-      ? aldea(
-          t1Stats.totalEuskaraz,
-          t1Stats.totalInteractions,
-          t2Stats.totalEuskaraz,
-          t2Stats.totalInteractions
-        )
-      : null;
+  // Growth calculations (Newcombe intervals with φ-corrected effective sample sizes)
+  const t0Eff = t0Stats ? laginEraginkorra(t0Stats.totalEuskaraz, t0Stats.totalInteractions, expPhi) : null;
+  const t1Eff = t1Stats ? laginEraginkorra(t1Stats.totalEuskaraz, t1Stats.totalInteractions, expPhi) : null;
+  const t2Eff = t2Stats ? laginEraginkorra(t2Stats.totalEuskaraz, t2Stats.totalInteractions, expPhi) : null;
+
+  const t1VsT0 = t0Eff && t1Eff ? aldea(t0Eff.xe, t0Eff.ne, t1Eff.xe, t1Eff.ne) : null;
+  const t2VsT0 = t0Eff && t2Eff ? aldea(t0Eff.xe, t0Eff.ne, t2Eff.xe, t2Eff.ne) : null;
+  const t2VsT1 = t1Eff && t2Eff ? aldea(t1Eff.xe, t1Eff.ne, t2Eff.xe, t2Eff.ne) : null;
+
+  // §2 Bakarkako semaforoa (egun baliodunak, faseko elkarrizketak, ne, φ)
+  const egunGutxienekoa = currentExp?.egun_gutxienekoa ?? 3;
+  const faseNGutxienekoa = currentExp?.fase_n_gutxienekoa ?? 60;
+  const t0Bakarkako = bakarkakoSemaforoa({
+    fasea: "T0",
+    egunBaliodunak: expFaseak.T0.filter((d) => d.balioduna).length,
+    totalN: t0Stats?.totalInteractions || 0,
+    phi: expPhi,
+    egunGutxienekoa,
+    faseNGutxienekoa,
+  });
+  const t1Bakarkako = bakarkakoSemaforoa({
+    fasea: "T1",
+    egunBaliodunak: expFaseak.T1.filter((d) => d.balioduna).length,
+    totalN: t1Stats?.totalInteractions || 0,
+    phi: expPhi,
+    egunGutxienekoa,
+    faseNGutxienekoa,
+  });
+  const t2Bakarkako = bakarkakoSemaforoa({
+    fasea: "T2",
+    egunBaliodunak: expFaseak.T2.filter((d) => d.balioduna).length,
+    totalN: t2Stats?.totalInteractions || 0,
+    phi: expPhi,
+    egunGutxienekoa,
+    faseNGutxienekoa,
+  });
+
   const isT2Kentzea = currentExp?.t2_mota === "kentzea";
   const immediateGain = t1VsT0 ? Math.round(t1VsT0.d * 1000) / 10 : null;
   const sustainedGain = t2VsT0 ? Math.round(t2VsT0.d * 1000) / 10 : null;
   const primaryDiff = isT2Kentzea ? t1VsT0 : t2VsT0 || t1VsT0;
+  const primaryBakarkakoSemaforoa =
+    t0Stats && (t1Stats || t2Stats)
+      ? konparazioSemaforoa(
+          t0Bakarkako,
+          !isT2Kentzea && t2Stats ? t2Bakarkako : t1Bakarkako
+        )
+      : null;
   const primaryOndorioa =
     primaryDiff && currentExp
       ? ondorioa(primaryDiff, currentExp.xede_portzentajea || 20)
       : null;
+
+  const ownGroupAbisuak = activeEragilea?.gune_taldea
+    ? egunBerekoAbisuak.filter((a) => a.gune_taldea === activeEragilea.gune_taldea)
+    : [];
 
   // Check if observer changed between phases (ignoring "Ezezaguna")
   const observerChangedAcrossPhases = React.useMemo(() => {
@@ -1615,31 +1654,57 @@ export default function ZentroDashboard() {
                 {t0Stats && (t1Stats || t2Stats) && primaryDiff && primaryOndorioa ? (
                   <>
                     <p className="text-xs font-semibold text-ink tabular-nums">
-                      T0: %{formatDecimalEu(t0Stats.pct)} ({t0Stats.totalEuskaraz}/{t0Stats.totalInteractions})
+                      T0: %{formatDecimalEu(t0Stats.pct)} ({t0Stats.totalEuskaraz}/{t0Stats.totalInteractions}, {t0Bakarkako.egunBaliodunak} egun baliodun)
                       {" · "}
-                      {t2Stats ? (
+                      {!isT2Kentzea && t2Stats ? (
                         <>
-                          T2: %{formatDecimalEu(t2Stats.pct)} ({t2Stats.totalEuskaraz}/{t2Stats.totalInteractions})
+                          T2: %{formatDecimalEu(t2Stats.pct)} ({t2Stats.totalEuskaraz}/{t2Stats.totalInteractions}, {t2Bakarkako.egunBaliodunak} egun baliodun)
                         </>
                       ) : (
                         <>
-                          T1: %{formatDecimalEu(t1Stats!.pct)} ({t1Stats!.totalEuskaraz}/{t1Stats!.totalInteractions})
+                          T1: %{formatDecimalEu(t1Stats!.pct)} ({t1Stats!.totalEuskaraz}/{t1Stats!.totalInteractions}, {t1Bakarkako.egunBaliodunak} egun baliodun)
                         </>
                       )}
                       {" · "}
                       Aldea: {formatSignedPuntu(primaryDiff.d * 100)} puntu ({formatAldeaTarteaEu(primaryDiff)})
                     </p>
-                    <p
-                      className={`text-xs leading-relaxed ${
-                        primaryOndorioa.kodea === "argia"
-                          ? "text-euskara font-semibold"
-                          : primaryOndorioa.kodea === "jaitsiera"
-                          ? "text-terracotta font-semibold"
-                          : "text-ink-muted"
-                      }`}
-                    >
-                      {primaryOndorioa.testua}
-                    </p>
+                    {primaryBakarkakoSemaforoa?.kolorea === "gorria" ? (
+                      <div className="space-y-1.5">
+                        <p className="text-xs font-semibold text-terracotta bg-terracotta/10 border border-terracotta/25 rounded-xl px-3 py-2">
+                          {primaryBakarkakoSemaforoa.mezua}
+                        </p>
+                        <p className="text-xs font-semibold text-ink-muted">
+                          Oraindik goizegi da ondorioak ateratzeko.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        {primaryBakarkakoSemaforoa?.kolorea === "horia" && (
+                          <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                            {primaryBakarkakoSemaforoa.mezua}
+                          </p>
+                        )}
+                        <p
+                          className={`text-xs leading-relaxed ${
+                            primaryOndorioa.kodea === "argia"
+                              ? "text-euskara font-semibold"
+                              : primaryOndorioa.kodea === "jaitsiera"
+                              ? "text-terracotta font-semibold"
+                              : "text-ink-muted"
+                          }`}
+                        >
+                          {primaryOndorioa.testua}
+                        </p>
+                      </>
+                    )}
+                    {ownGroupAbisuak.map((ab) => (
+                      <p
+                        key={`${ab.data}-${ab.fasea}`}
+                        className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"
+                      >
+                        {ab.mezua}
+                      </p>
+                    ))}
                     {isT2Kentzea && t1Stats && t2Stats && t2VsT1 && (
                       <div className="pt-2 border-t border-line/70 space-y-1">
                         <p className="text-xs font-semibold text-ink tabular-nums">
@@ -1688,6 +1753,17 @@ export default function ZentroDashboard() {
                   </p>
                 )}
               </div>
+
+              {/* §3 Saioz saioko xehakapena eta §5 Xehetasun teknikoak */}
+              <SaioXehakapenGrafikoa
+                expIzena={currentExp.pilotu_izena || activeEragilea?.izena || "esperimentua"}
+                faseak={expFaseak}
+                phi={expPhi}
+                isT2Kentzea={isT2Kentzea}
+                t1VsT0={t1VsT0}
+                t2VsT0={t2VsT0}
+                t2VsT1={t2VsT1}
+              />
 
               {/* LATXA B BLOKEA: EMAITZEN ETA OHARREN ANALISI KUALITATIBOA */}
               <div className="bg-paper/90 rounded-2xl p-5 sm:p-6 text-ink border border-line border-l-4 border-l-indigo-600 relative overflow-hidden">

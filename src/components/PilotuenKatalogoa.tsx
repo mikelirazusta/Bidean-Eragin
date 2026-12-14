@@ -36,6 +36,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { useApp, parsePilotuMaterialak, getPublicEragileLabel } from "@/context/AppContext";
+import LiburutegiEmaitzaTxartela from "@/components/LiburutegiEmaitzaTxartela";
 import type { Pilotua, PilotuMateriala } from "@/lib/db";
 import {
   aldea,
@@ -77,6 +78,7 @@ export default function PilotuenKatalogoa() {
     esperimentuak,
     neurketak,
     pilotuEmaitzak: serverPilotuEmaitzak,
+    liburutegiEmaitzak,
     activeEragilea,
     currentUser,
     createPilotua,
@@ -1852,6 +1854,33 @@ export default function PilotuenKatalogoa() {
           </div>
         )}
       </section>
+
+      {/* §4 Liburutegia: tokien arteko bateratze estratifikatua (Mantel-Haenszel) */}
+      {liburutegiEmaitzak.some(
+        (le) =>
+          le.t1_t0.estratuak.length > 0 ||
+          le.t1_t0.kanpoUtzitakoak.length > 0 ||
+          (le.t2_t1 &&
+            (le.t2_t1.estratuak.length > 0 || le.t2_t1.kanpoUtzitakoak.length > 0))
+      ) && (
+        <section className="mt-8 space-y-4">
+          <div>
+            <h3 className="font-editorial text-xl font-semibold text-ink">
+              Tokien arteko emaitza bateratuak
+            </h3>
+            <p className="text-xs text-ink-muted mt-0.5">
+              Pilotu bera hainbat tokitan probatzean, toki bakoitza bere pisuarekin bateratzen da (gutxienez 2 toki baliodun behar dira).
+            </p>
+          </div>
+          <div className="space-y-4">
+            {liburutegiEmaitzak.map((le) => {
+              const p = pilotuak.find((item) => item.id === le.pilotu_id);
+              if (!p) return null;
+              return <LiburutegiEmaitzaTxartela key={le.pilotu_id} pilotu={p} emaitza={le} />;
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Metodologia Info Box */}
       <div className="mt-12 bg-paper rounded-2xl p-6 sm:p-8 border border-line flex flex-col md:flex-row items-center justify-between gap-6">

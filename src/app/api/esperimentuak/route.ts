@@ -332,6 +332,20 @@ export async function PATCH(request: Request) {
       id
     );
 
+    if (body.egun_gutxienekoa !== undefined || body.fase_n_gutxienekoa !== undefined) {
+      const updatedEgunMin =
+        body.egun_gutxienekoa !== undefined
+          ? Math.max(1, Math.round(Number(body.egun_gutxienekoa) || 3))
+          : existing.egun_gutxienekoa ?? 3;
+      const updatedFaseNMin =
+        body.fase_n_gutxienekoa !== undefined
+          ? Math.max(10, Math.round(Number(body.fase_n_gutxienekoa) || 60))
+          : existing.fase_n_gutxienekoa ?? 60;
+      db.prepare(
+        "UPDATE esperimentuak SET egun_gutxienekoa = ?, fase_n_gutxienekoa = ? WHERE id = ?"
+      ).run(updatedEgunMin, updatedFaseNMin, id);
+    }
+
     const esperimentua = db.prepare(`
       SELECT e.*, p.izena as pilotu_izena, p.ikonoa as pilotu_ikonoa
       FROM esperimentuak e

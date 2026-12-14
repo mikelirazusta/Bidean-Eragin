@@ -111,6 +111,7 @@ export default function AdminKoadroa() {
     esperimentuak,
     neurketak,
     pilotuak,
+    egunBerekoAbisuak,
     createAdminNudge,
     createQuickPostua,
     createEsperimentua,
@@ -262,6 +263,7 @@ export default function AdminKoadroa() {
   const [editEmail, setEditEmail] = useState("");
   const [editPassword, setEditPassword] = useState("");
   const [editErronka, setEditErronka] = useState("");
+  const [editGuneTaldea, setEditGuneTaldea] = useState("");
   const [editExpId, setEditExpId] = useState<string | null>(null);
   const [editPilotuId, setEditPilotuId] = useState("barra-barra-txapak");
   const [editHipotesia, setEditHipotesia] = useState("");
@@ -270,6 +272,8 @@ export default function AdminKoadroa() {
   const [editGunea, setEditGunea] = useState("");
   const [editXedePct, setEditXedePct] = useState<number>(25);
   const [editEstatusa, setEditEstatusa] = useState<string>("T0_zain");
+  const [editEgunGutxienekoa, setEditEgunGutxienekoa] = useState<number>(3);
+  const [editFaseNGutxienekoa, setEditFaseNGutxienekoa] = useState<number>(60);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   // Edit Single Measurement Session Modal state
@@ -292,6 +296,7 @@ export default function AdminKoadroa() {
     setEditEmail(eragile.email || "");
     setEditPassword("");
     setEditErronka(eragile.erronka_nagusia);
+    setEditGuneTaldea(eragile.gune_taldea || "");
 
     if (exp) {
       setEditExpId(exp.id);
@@ -302,6 +307,8 @@ export default function AdminKoadroa() {
       setEditGunea(exp.gunea);
       setEditXedePct(exp.xede_portzentajea || 25);
       setEditEstatusa(exp.estatusa || "T0_zain");
+      setEditEgunGutxienekoa(exp.egun_gutxienekoa ?? 3);
+      setEditFaseNGutxienekoa(exp.fase_n_gutxienekoa ?? 60);
     } else {
       setEditExpId(null);
       setEditPilotuId("barra-barra-txapak");
@@ -311,6 +318,8 @@ export default function AdminKoadroa() {
       setEditXedePct(25);
       setEditHipotesia("");
       setEditEstatusa("T0_zain");
+      setEditEgunGutxienekoa(3);
+      setEditFaseNGutxienekoa(60);
     }
   };
 
@@ -327,6 +336,7 @@ export default function AdminKoadroa() {
       email: editEmail.trim(),
       password: editPassword.trim() || undefined,
       erronka_nagusia: editErronka.trim() || "Gure entitatean lehen hitza eta elkarrizketa euskaraz piztea.",
+      gune_taldea: editGuneTaldea.trim() || null,
     });
 
     if (editExpId && editHipotesia.trim()) {
@@ -339,6 +349,8 @@ export default function AdminKoadroa() {
         gunea: editGunea.trim() || "harrera edo gune nagusian",
         xede_portzentajea: editXedePct,
         estatusa: editEstatusa,
+        egun_gutxienekoa: editEgunGutxienekoa,
+        fase_n_gutxienekoa: editFaseNGutxienekoa,
       });
     } else if (editExpId && !editHipotesia.trim()) {
       await deleteEsperimentua(editExpId);
@@ -818,9 +830,9 @@ export default function AdminKoadroa() {
       const euskGuztira = Number(n.euskaraz_count || 0) + aldaketa;
       const total = euskGuztira + Number(n.erdaraz_count || 0) + Number(n.elebi_count || 0);
       const w = wilson(euskGuztira, total);
-      const pctNum = total > 0 ? (w.p * 100).toFixed(1) : "0.0";
-      const wBehea = total > 0 ? (w.behea * 100).toFixed(1) : "0.0";
-      const wGoia = total > 0 ? (w.goia * 100).toFixed(1) : "0.0";
+      const pctNum = w ? (w.p * 100).toFixed(1) : "0.0";
+      const wBehea = w ? (w.behea * 100).toFixed(1) : "0.0";
+      const wGoia = w ? (w.goia * 100).toFixed(1) : "0.0";
       const protokoloa = parseProtokoloa(exp?.protokoloa_json);
       const egoera = neurketaEgoera(n, {
         nGutxienekoa: exp?.n_gutxienekoa || 20,
@@ -923,9 +935,9 @@ export default function AdminKoadroa() {
             fasea,
             x,
             n,
-            n > 0 ? (w.p * 100).toFixed(1) : "0.0",
-            n > 0 ? (w.behea * 100).toFixed(1) : "0.0",
-            n > 0 ? (w.goia * 100).toFixed(1) : "0.0",
+            w ? (w.p * 100).toFixed(1) : "0.0",
+            w ? (w.behea * 100).toFixed(1) : "0.0",
+            w ? (w.goia * 100).toFixed(1) : "0.0",
             list.length,
             sem.osoaKopurua,
             sem.kolorea,
@@ -1054,6 +1066,21 @@ export default function AdminKoadroa() {
           )}
         </div>
       </div>
+
+      {/* §3.3 Egun bereko efektuaren abisuak (gune-talde bereko entitateak) */}
+      {egunBerekoAbisuak.length > 0 && (
+        <div className="space-y-2 mb-6">
+          {egunBerekoAbisuak.map((ab) => (
+            <div
+              key={`${ab.gune_taldea}-${ab.data}-${ab.fasea}`}
+              className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-950"
+            >
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <p>{ab.mezua}</p>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Global KPIs Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 mb-8">
@@ -2285,6 +2312,22 @@ export default function AdminKoadroa() {
                       className="w-full border border-line bg-white rounded-xl px-3 py-2 text-xs font-medium text-ink focus:ring-2 focus:ring-sea/40 focus:outline-hidden"
                     />
                   </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-ink mb-1">
+                      Gune-taldea (kokaleku partekatua, aukerakoa)
+                    </label>
+                    <input
+                      type="text"
+                      value={editGuneTaldea}
+                      onChange={(e) => setEditGuneTaldea(e.target.value)}
+                      placeholder="adib. san-martin-merkatua"
+                      className="w-full border border-line bg-white rounded-xl px-3 py-2 text-xs font-medium text-ink focus:ring-2 focus:ring-sea/40 focus:outline-hidden"
+                    />
+                    <p className="text-[10px] text-ink-muted mt-0.5">
+                      Toki berean dauden entitateak lotzeko (egun bereko efektua detektatzeko).
+                    </p>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
@@ -2351,6 +2394,35 @@ export default function AdminKoadroa() {
                         <span>Ezabatu hipotesia</span>
                       </button>
                     )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="block text-[11px] font-bold text-ink mb-1">
+                      Gutxieneko egun baliodunak faseko (bakarkako semaforoa)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={editEgunGutxienekoa}
+                      onChange={(e) => setEditEgunGutxienekoa(Math.max(1, Number(e.target.value) || 3))}
+                      className="w-full border border-line bg-white rounded-xl px-3 py-2 text-xs text-ink"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-ink mb-1">
+                      Gutxieneko elkarrizketak faseko (bakarkako semaforoa)
+                    </label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={500}
+                      value={editFaseNGutxienekoa}
+                      onChange={(e) => setEditFaseNGutxienekoa(Math.max(10, Number(e.target.value) || 60))}
+                      className="w-full border border-line bg-white rounded-xl px-3 py-2 text-xs text-ink"
+                    />
                   </div>
                 </div>
 

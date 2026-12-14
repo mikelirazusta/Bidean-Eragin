@@ -14,6 +14,8 @@ export default async function Home() {
     neurketak: [],
     nudges: [],
     pilotuEmaitzak: [],
+    liburutegiEmaitzak: [],
+    egunBerekoAbisuak: [],
     uiTexts: {},
   };
 

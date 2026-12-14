@@ -11,7 +11,8 @@ import type {
   Nudge,
   User,
 } from "@/lib/db";
-import type { PilotuEmaitzaAgregatua } from "@/lib/scopedData";
+import type { PilotuEmaitzaAgregatua, LiburutegiPilotuEmaitza } from "@/lib/scopedData";
+import type { EgunBerekoAbisua } from "@/lib/estatistika";
 import {
   getPendingNeurketak,
   savePendingNeurketa,
@@ -146,6 +147,8 @@ interface AppContextType {
   neurketak: Neurketa[];
   nudges: Nudge[];
   pilotuEmaitzak: PilotuEmaitzaAgregatua[];
+  liburutegiEmaitzak: LiburutegiPilotuEmaitza[];
+  egunBerekoAbisuak: EgunBerekoAbisua[];
   uiTexts: Record<string, string>;
   updateUiTexts: (updates: Record<string, string>, resetAll?: boolean) => Promise<boolean>;
   isLoading: boolean;
@@ -227,6 +230,7 @@ interface AppContextType {
     publikoa?: number;
     behatzaileak?: string[];
     behatzaileak_json?: string;
+    gune_taldea?: string | null;
   }) => Promise<Eragilea | null>;
   updatePilotua: (data: {
     id: string;
@@ -256,6 +260,8 @@ interface AppContextType {
     t2_mota?: "jarraipena" | "kentzea";
     kontagailu_txantiloia?: "oinarrizkoa" | "aldaketa";
     aldaketa_arrazoia?: string;
+    egun_gutxienekoa?: number;
+    fase_n_gutxienekoa?: number;
   }) => Promise<Esperimentua | null>;
   startPhase: (id: string, fasea: "T0" | "T1" | "T2" | "Amaituta", egonkortu_gabe?: boolean) => Promise<Esperimentua | null>;
   deleteEsperimentua: (id: string) => Promise<boolean>;
@@ -319,6 +325,8 @@ interface AppProviderProps {
     neurketak: Neurketa[];
     nudges: Nudge[];
     pilotuEmaitzak?: PilotuEmaitzaAgregatua[];
+    liburutegiEmaitzak?: LiburutegiPilotuEmaitza[];
+    egunBerekoAbisuak?: EgunBerekoAbisua[];
     uiTexts?: Record<string, string>;
   };
 }
@@ -366,6 +374,12 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
   const [nudges, setNudges] = useState<Nudge[]>(initialData?.nudges || []);
   const [pilotuEmaitzak, setPilotuEmaitzak] = useState<PilotuEmaitzaAgregatua[]>(
     initialData?.pilotuEmaitzak || []
+  );
+  const [liburutegiEmaitzak, setLiburutegiEmaitzak] = useState<LiburutegiPilotuEmaitza[]>(
+    initialData?.liburutegiEmaitzak || []
+  );
+  const [egunBerekoAbisuak, setEgunBerekoAbisuak] = useState<EgunBerekoAbisua[]>(
+    initialData?.egunBerekoAbisuak || []
   );
   const [uiTexts, setUiTexts] = useState<Record<string, string>>({
     ...DEFAULT_UI_TEXTS,
@@ -537,6 +551,12 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         setNudges(json.data.nudges || []);
         if (Array.isArray(json.data.pilotuEmaitzak)) {
           setPilotuEmaitzak(json.data.pilotuEmaitzak);
+        }
+        if (Array.isArray(json.data.liburutegiEmaitzak)) {
+          setLiburutegiEmaitzak(json.data.liburutegiEmaitzak);
+        }
+        if (Array.isArray(json.data.egunBerekoAbisuak)) {
+          setEgunBerekoAbisuak(json.data.egunBerekoAbisuak);
         }
         if (json.data.uiTexts && typeof json.data.uiTexts === "object") {
           setUiTexts({ ...DEFAULT_UI_TEXTS, ...json.data.uiTexts });
@@ -940,6 +960,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
     publikoa?: number;
     behatzaileak?: string[];
     behatzaileak_json?: string;
+    gune_taldea?: string | null;
   }) => {
     try {
       const res = await fetch("/api/eragileak", {
@@ -1056,6 +1077,8 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
     t2_mota?: "jarraipena" | "kentzea";
     kontagailu_txantiloia?: "oinarrizkoa" | "aldaketa";
     aldaketa_arrazoia?: string;
+    egun_gutxienekoa?: number;
+    fase_n_gutxienekoa?: number;
   }) => {
     try {
       const res = await fetch("/api/esperimentuak", {
@@ -1388,6 +1411,8 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         neurketak,
         nudges,
         pilotuEmaitzak,
+        liburutegiEmaitzak,
+        egunBerekoAbisuak,
         uiTexts,
         updateUiTexts,
         isLoading,

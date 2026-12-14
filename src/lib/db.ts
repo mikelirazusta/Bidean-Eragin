@@ -22,6 +22,7 @@ export interface Eragilea {
   sortze_data: string;
   publikoa?: number; // 0 = Pribatua / Kode anonimoa (#ID), 1 = Izena publikoki ikusgai komunitatean
   behatzaileak_json?: string;
+  gune_taldea?: string | null; // Kokaleku partekatua (adib. san-martin-merkatua); admin-ek bakarrik editatzen du
 }
 
 export function parseBehatzaileak(behatzaileak_json?: string | null): string[] {
@@ -127,6 +128,8 @@ export interface Esperimentua {
   blokeatuta?: number;
   aldaketa_erregistroa_json?: string;
   t1_egonkortu_gabe?: number;
+  egun_gutxienekoa?: number; // Bakarkako semaforoa bakarrik (lehenetsia: 3)
+  fase_n_gutxienekoa?: number; // Bakarkako semaforoa bakarrik (lehenetsia: 60)
 }
 
 export interface Neurketa {
@@ -525,7 +528,21 @@ function createFallbackStore() {
             return { changes: 1 };
           }
           if (q.startsWith("INSERT INTO eragileak")) {
-            if (params.length >= 9) {
+            if (params.length >= 10) {
+              const [id, izena, mota, arduraduna, email, erronka_nagusia, sortze_data, publikoa, behatzaileak_json, gune_taldea] = params;
+              store.eragileak.push({
+                id,
+                izena,
+                mota,
+                arduraduna,
+                email,
+                erronka_nagusia,
+                sortze_data,
+                publikoa: Number(publikoa || 0),
+                behatzaileak_json: behatzaileak_json || "[]",
+                gune_taldea: gune_taldea || null,
+              });
+            } else if (params.length >= 9) {
               const [id, izena, mota, arduraduna, email, erronka_nagusia, sortze_data, publikoa, behatzaileak_json] = params;
               store.eragileak.push({
                 id,
@@ -537,16 +554,44 @@ function createFallbackStore() {
                 sortze_data,
                 publikoa: Number(publikoa || 0),
                 behatzaileak_json: behatzaileak_json || "[]",
+                gune_taldea: null,
               });
             } else if (params.length >= 8) {
               const [id, izena, mota, arduraduna, email, erronka_nagusia, sortze_data, publikoa] = params;
-              store.eragileak.push({ id, izena, mota, arduraduna, email, erronka_nagusia, sortze_data, publikoa: Number(publikoa || 0), behatzaileak_json: "[]" });
+              store.eragileak.push({ id, izena, mota, arduraduna, email, erronka_nagusia, sortze_data, publikoa: Number(publikoa || 0), behatzaileak_json: "[]", gune_taldea: null });
             } else {
               const [id, izena, mota, arduraduna, email, erronka_nagusia, sortze_data] = params;
-              store.eragileak.push({ id, izena, mota, arduraduna, email, erronka_nagusia, sortze_data, publikoa: 0, behatzaileak_json: "[]" });
+              store.eragileak.push({ id, izena, mota, arduraduna, email, erronka_nagusia, sortze_data, publikoa: 0, behatzaileak_json: "[]", gune_taldea: null });
             }
             save();
             return { changes: 1 };
+          }
+          if (q.startsWith("UPDATE eragileak SET gune_taldea = ? WHERE id = ?")) {
+            const [gune_taldea, id] = params;
+            const er = store.eragileak.find((e) => e.id === id);
+            if (er) {
+              er.gune_taldea = gune_taldea || null;
+              save();
+              return { changes: 1 };
+            }
+            return { changes: 0 };
+          }
+          if (q.startsWith("UPDATE eragileak SET izena = ?, mota = ?, arduraduna = ?, email = ?, erronka_nagusia = ?, publikoa = ?, behatzaileak_json = ?, gune_taldea = ? WHERE id = ?")) {
+            const [izena, mota, arduraduna, email, erronka_nagusia, publikoa, behatzaileak_json, gune_taldea, id] = params;
+            const er = store.eragileak.find((e) => e.id === id);
+            if (er) {
+              er.izena = izena;
+              er.mota = mota;
+              er.arduraduna = arduraduna;
+              er.email = email;
+              er.erronka_nagusia = erronka_nagusia;
+              er.publikoa = Number(publikoa || 0);
+              er.behatzaileak_json = behatzaileak_json || "[]";
+              er.gune_taldea = gune_taldea || null;
+              save();
+              return { changes: 1 };
+            }
+            return { changes: 0 };
           }
           if (q.startsWith("UPDATE eragileak SET izena = ?, mota = ?, arduraduna = ?, email = ?, erronka_nagusia = ?, publikoa = ?, behatzaileak_json = ? WHERE id = ?")) {
             const [izena, mota, arduraduna, email, erronka_nagusia, publikoa, behatzaileak_json, id] = params;
@@ -680,6 +725,8 @@ function createFallbackStore() {
               blokeatuta,
               aldaketa_erregistroa_json,
               t1_egonkortu_gabe,
+              egun_gutxienekoa,
+              fase_n_gutxienekoa,
             ] = params;
             store.esperimentuak.push({
               id,
@@ -702,6 +749,8 @@ function createFallbackStore() {
               blokeatuta: Number(blokeatuta || 0),
               aldaketa_erregistroa_json: aldaketa_erregistroa_json || "[]",
               t1_egonkortu_gabe: Number(t1_egonkortu_gabe || 0),
+              egun_gutxienekoa: egun_gutxienekoa !== undefined ? Number(egun_gutxienekoa) : 3,
+              fase_n_gutxienekoa: fase_n_gutxienekoa !== undefined ? Number(fase_n_gutxienekoa) : 60,
             });
             save();
             return { changes: 1 };
@@ -738,6 +787,17 @@ function createFallbackStore() {
             const exp = store.esperimentuak.find((e) => e.id === id);
             if (exp) {
               exp.blokeatuta = 1;
+              save();
+              return { changes: 1 };
+            }
+            return { changes: 0 };
+          }
+          if (q.startsWith("UPDATE esperimentuak SET egun_gutxienekoa = ?, fase_n_gutxienekoa = ? WHERE id = ?")) {
+            const [egun_gutxienekoa, fase_n_gutxienekoa, id] = params;
+            const exp = store.esperimentuak.find((e) => e.id === id);
+            if (exp) {
+              exp.egun_gutxienekoa = Number(egun_gutxienekoa || 3);
+              exp.fase_n_gutxienekoa = Number(fase_n_gutxienekoa || 60);
               save();
               return { changes: 1 };
             }
@@ -1047,6 +1107,9 @@ function initSqliteTables(db: any) {
     db.exec("ALTER TABLE eragileak ADD COLUMN behatzaileak_json TEXT DEFAULT '[]';");
   } catch {}
   try {
+    db.exec("ALTER TABLE eragileak ADD COLUMN gune_taldea TEXT;");
+  } catch {}
+  try {
     db.exec("ALTER TABLE neurketak ADD COLUMN hasiera_ordu TEXT;");
   } catch {}
   try {
@@ -1096,6 +1159,12 @@ function initSqliteTables(db: any) {
   } catch {}
   try {
     db.exec("ALTER TABLE esperimentuak ADD COLUMN aldaketa_erregistroa_json TEXT DEFAULT '[]';");
+  } catch {}
+  try {
+    db.exec("ALTER TABLE esperimentuak ADD COLUMN egun_gutxienekoa INTEGER DEFAULT 3;");
+  } catch {}
+  try {
+    db.exec("ALTER TABLE esperimentuak ADD COLUMN fase_n_gutxienekoa INTEGER DEFAULT 60;");
   } catch {}
   try {
     db.exec("ALTER TABLE esperimentuak ADD COLUMN t1_egonkortu_gabe INTEGER DEFAULT 0;");
@@ -1729,8 +1798,8 @@ export function importDbSnapshot(snapshot: MemoryStoreData) {
     for (const er of eragileakToInsert) {
       database
         .prepare(
-          `INSERT INTO eragileak (id, izena, mota, arduraduna, email, erronka_nagusia, sortze_data, publikoa, behatzaileak_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO eragileak (id, izena, mota, arduraduna, email, erronka_nagusia, sortze_data, publikoa, behatzaileak_json, gune_taldea)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           er.id,
@@ -1741,7 +1810,8 @@ export function importDbSnapshot(snapshot: MemoryStoreData) {
           er.erronka_nagusia,
           er.sortze_data,
           Number(er.publikoa || 0),
-          er.behatzaileak_json || "[]"
+          er.behatzaileak_json || "[]",
+          er.gune_taldea || null
         );
     }
 
@@ -1791,8 +1861,9 @@ export function importDbSnapshot(snapshot: MemoryStoreData) {
           `INSERT INTO esperimentuak (
              id, eragile_id, pilotu_id, hipotesia, taldea, pertsonak, gunea, xede_portzentajea, estatusa, hasiera_data,
              ai_txostena_json, protokoloa_json, n_gutxienekoa, saio_gutxienekoa, faseak_json, t2_mota,
-             kontagailu_txantiloia, blokeatuta, aldaketa_erregistroa_json, t1_egonkortu_gabe
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+             kontagailu_txantiloia, blokeatuta, aldaketa_erregistroa_json, t1_egonkortu_gabe,
+             egun_gutxienekoa, fase_n_gutxienekoa
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           e.id,
@@ -1814,7 +1885,9 @@ export function importDbSnapshot(snapshot: MemoryStoreData) {
           e.kontagailu_txantiloia || "oinarrizkoa",
           Number(e.blokeatuta || 0),
           e.aldaketa_erregistroa_json || "[]",
-          Number(e.t1_egonkortu_gabe || 0)
+          Number(e.t1_egonkortu_gabe || 0),
+          e.egun_gutxienekoa !== undefined ? Number(e.egun_gutxienekoa) : 3,
+          e.fase_n_gutxienekoa !== undefined ? Number(e.fase_n_gutxienekoa) : 60
         );
     }
 
