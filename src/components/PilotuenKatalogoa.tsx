@@ -95,6 +95,18 @@ export default function PilotuenKatalogoa() {
   // Zikloa osatu duten hipotesien/pilotuen zerrenda iragazgarria
   const [hypoSearch, setHypoSearch] = useState<string>("");
   const [hypoSort, setHypoSort] = useState<"eragina" | "konfiantza" | "esperimentuak">("eragina");
+  const [highlightedPilotId, setHighlightedPilotId] = useState<string | null>(null);
+
+  const handleJumpToPilotCard = (pilotuId: string) => {
+    setHighlightedPilotId(pilotuId);
+    const el = document.getElementById(`pilot-card-${pilotuId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    window.setTimeout(() => {
+      setHighlightedPilotId((prev) => (prev === pilotuId ? null : prev));
+    }, 3000);
+  };
 
   const getPhaseTotals = (expId: string, phase: "T0" | "T1" | "T2") => {
     const list = neurketak.filter((n) => n.esperimentu_id === expId && n.unea === phase);
@@ -1586,7 +1598,12 @@ export default function PilotuenKatalogoa() {
           return (
             <div
               key={pilotu.id}
-              className={`group bg-white rounded-2xl border border-line hover:border-sea/40 p-6 sm:p-7 flex flex-col justify-between transition-colors ${theme.cardBorder}`}
+              id={`pilot-card-${pilotu.id}`}
+              className={`group bg-white rounded-2xl border p-6 sm:p-7 flex flex-col justify-between transition-all ${
+                highlightedPilotId === pilotu.id
+                  ? "border-euskara ring-2 ring-euskara/40 shadow-md"
+                  : `border-line hover:border-sea/40 ${theme.cardBorder}`
+              }`}
             >
               <div>
                 {/* Card Top: Icon & Badge */}
@@ -1801,10 +1818,24 @@ export default function PilotuenKatalogoa() {
               </thead>
               <tbody className="divide-y divide-line/70 tabular-nums">
                 {filteredPilotuEmaitzak.map((row) => (
-                  <tr key={row.pilotu.id} className="hover:bg-paper/60">
+                  <tr
+                    key={row.pilotu.id}
+                    onClick={() => handleJumpToPilotCard(row.pilotu.id)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        handleJumpToPilotCard(row.pilotu.id);
+                      }
+                    }}
+                    title="Joan hipotesi honen panelera"
+                    className="hover:bg-paper/80 cursor-pointer transition-colors group/row"
+                  >
                     <td className="py-3 pr-3">
-                      <div className="font-bold text-ink text-xs sm:text-sm">
-                        {row.pilotu.izena}
+                      <div className="font-bold text-ink group-hover/row:text-sea text-xs sm:text-sm inline-flex items-center gap-1.5">
+                        <span>{row.pilotu.izena}</span>
+                        <ArrowRight className="w-3.5 h-3.5 text-ink-muted group-hover/row:text-sea group-hover/row:translate-x-0.5 transition-transform" />
                       </div>
                       <div className="text-[11px] text-ink-muted">{row.pilotu.mota}</div>
                     </td>
