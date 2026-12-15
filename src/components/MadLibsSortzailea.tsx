@@ -27,9 +27,23 @@ interface MadLibsProps {
 }
 
 export default function MadLibsSortzailea({ pilotu, onClose }: MadLibsProps) {
-  const { createEsperimentua, activeEragilea, esperimentuak, setActiveTab } = useApp();
+  const {
+    createEsperimentua,
+    activeEragilea,
+    eragileak,
+    esperimentuak,
+    currentUser,
+    setCurrentEragileId,
+    setActiveTab,
+  } = useApp();
+  const isAdmin = currentUser?.role === "admin";
+  const [targetEragileId, setTargetEragileId] = useState<string>(
+    activeEragilea?.id || eragileak[0]?.id || ""
+  );
+  const targetEragilea =
+    eragileak.find((e) => e.id === targetEragileId) || activeEragilea;
   const activeRunningExp = esperimentuak.find(
-    (e) => e.eragile_id === activeEragilea?.id && e.estatusa !== "Amaituta"
+    (e) => e.eragile_id === targetEragilea?.id && e.estatusa !== "Amaituta"
   );
 
   // Smart presets based on pilot type or organization type
@@ -195,12 +209,13 @@ export default function MadLibsSortzailea({ pilotu, onClose }: MadLibsProps) {
           })
         : null;
 
-    await createEsperimentua({
+    const created = await createEsperimentua({
+      eragile_id: targetEragilea?.id || undefined,
       pilotu_id: pilotu.id,
       hipotesia: fullHypothesis,
-      taldea: taldea.trim(),
-      pertsonak: pertsonak.trim(),
-      gunea: gunea.trim(),
+      taldea: taldea.trim() || defaultTaldea,
+      pertsonak: pertsonak.trim() || defaultPertsonak,
+      gunea: gunea.trim() || defaultGunea,
       xede_portzentajea: metrika,
       protokoloa_json: protokoloaJson,
       t2_mota: t2Mota,
@@ -208,6 +223,12 @@ export default function MadLibsSortzailea({ pilotu, onClose }: MadLibsProps) {
     });
 
     setIsSubmitting(false);
+    if (created) {
+      if (isAdmin && targetEragilea?.id) {
+        setCurrentEragileId(targetEragilea.id);
+      }
+      onClose();
+    }
   };
 
   const getPilotIcon = () => {
@@ -245,17 +266,39 @@ export default function MadLibsSortzailea({ pilotu, onClose }: MadLibsProps) {
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
+          {isAdmin && eragileak.length > 0 && (
+            <div className="bg-paper border border-line rounded-xl p-3.5">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-ink-muted mb-1.5">
+                Zein entitaterentzat da esperimentu hau?
+              </label>
+              <select
+                value={targetEragilea?.id || ""}
+                onChange={(e) => setTargetEragileId(e.target.value)}
+                className="w-full bg-white border border-line rounded-xl px-3 py-2 text-xs font-bold text-ink focus:outline-hidden focus:ring-2 focus:ring-sea/40"
+              >
+                {eragileak.map((er) => (
+                  <option key={er.id} value={er.id}>
+                    {er.izena} ({er.mota})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {activeRunningExp && (
             <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2">
               <p className="font-bold">
-                Dagoeneko baduzu esperimentu aktibo bat martxan ({activeRunningExp.pilotu_izena || "uneko pilotua"}).
+                {targetEragilea?.izena || "Entitate honek"} badu dagoeneko esperimentu aktibo bat martxan ({activeRunningExp.pilotu_izena || "uneko pilotua"}).
               </p>
               <p className="text-amber-900">
-                Pilotu berri bat probatu aurretik, amaitu edo itxi uneko esperimentua zure paneletik (ezin dira bi aldi berean izan).
+                Pilotu berri bat probatu aurretik, amaitu edo itxi uneko esperimentua paneletik (ezin dira bi aldi berean izan).
               </p>
               <button
                 type="button"
                 onClick={() => {
+                  if (isAdmin && targetEragilea?.id) {
+                    setCurrentEragileId(targetEragilea.id);
+                  }
                   onClose();
                   setActiveTab("panela");
                 }}
@@ -636,24 +679,47 @@ export default function MadLibsSortzailea({ pilotu, onClose }: MadLibsProps) {
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center justify-between pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer"
-            >
-              Utzi
-            </button>
+          {(() => {
+            const disabledReason = activeRunningExp
+              ? `${targetEragilea?.izena || "Entitate honek"} badu esperimentu aktibo bat martxan. Amaitu lehenengo hura edo aukeratu beste entitate bat goian.`
+              : !targetEragilea?.id
+              ? "Ez dago entitaterik hautatuta."
+              : isCustomMode
+              ? !customHypothesis.trim()
+                ? "Idatzi hipotesiaren testua gorde aurretik."
+                : null
+              : !taldea.trim() || !gunea.trim()
+              ? "Bete 'Nork' (taldea) eta 'Non' (gunea) hutsuneak gorde aurretik."
+              : null;
 
-            <button
-              type="submit"
-              disabled={isSubmitting || Boolean(activeRunningExp) || !taldea.trim() || !gunea.trim()}
-              className="px-6 py-3 rounded-2xl bg-euskara hover:opacity-95 text-white font-bold text-sm shadow-lg shadow-xs flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
-            >
-              <span>{isSubmitting ? "Gordetzen..." : "Gorde esperimentua eta hasi T0"}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+            return (
+              <div className="space-y-2.5 pt-2">
+                {disabledReason && (
+                  <p className="text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                    {disabledReason}
+                  </p>
+                )}
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2 text-xs font-semibold text-ink-muted hover:text-ink cursor-pointer"
+                  >
+                    Utzi
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={isSubmitting || Boolean(disabledReason)}
+                    className="px-6 py-3 rounded-2xl bg-euskara hover:opacity-95 text-white font-bold text-sm shadow-lg shadow-xs flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
+                  >
+                    <span>{isSubmitting ? "Gordetzen..." : "Gorde esperimentua eta hasi T0"}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </form>
       </div>
     </div>
