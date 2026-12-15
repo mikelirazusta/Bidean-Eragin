@@ -156,6 +156,9 @@ export default function PilotuenKatalogoa() {
             diff: stat.diff,
             konfiantza: stat.konfiantza,
             konfiantzaRank: stat.konfiantzaRank,
+            konfiantzaArrazoia: stat.konfiantzaArrazoia,
+            konfiantzaPuntuak: stat.konfiantzaPuntuak,
+            konfiantzaXehakapena: stat.konfiantzaXehakapena,
             heterogeneoa: Boolean(stat.heterogeneoa),
           };
         })
@@ -214,6 +217,9 @@ export default function PilotuenKatalogoa() {
           diff,
           konfiantza,
           konfiantzaRank,
+          konfiantzaArrazoia: undefined,
+          konfiantzaPuntuak: undefined,
+          konfiantzaXehakapena: undefined,
           heterogeneoa: false,
         };
       })
@@ -1651,7 +1657,11 @@ export default function PilotuenKatalogoa() {
                     >
                       {completedStats.heterogeneoa
                         ? "Aldakorra (tokiaren arabera)"
-                        : `${completedStats.eraginPuntu > 0 ? `+${completedStats.eraginPuntu}` : completedStats.eraginPuntu} puntu · ${completedStats.konfiantza}`}
+                        : `${completedStats.eraginPuntu > 0 ? `+${completedStats.eraginPuntu}` : completedStats.eraginPuntu} puntu · ${completedStats.konfiantza}${
+                            currentUser?.role === "admin" && typeof completedStats.konfiantzaPuntuak === "number"
+                              ? ` (${completedStats.konfiantzaPuntuak}/100)`
+                              : ""
+                          }`}
                     </span>
                   </div>
                 )}
@@ -1874,7 +1884,15 @@ export default function PilotuenKatalogoa() {
                     </td>
                     <td className="py-3 pl-2 text-right">
                       <span
-                        title={row.diff ? `Zalantza-tartea: ${formatAldeaTarteaEu(row.diff)}` : undefined}
+                        title={[
+                          row.konfiantzaArrazoia,
+                          currentUser?.role === "admin" && row.konfiantzaXehakapena
+                            ? row.konfiantzaXehakapena
+                            : null,
+                          row.diff ? `Zalantza-tartea: ${formatAldeaTarteaEu(row.diff)}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" | ")}
                         className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
                           row.konfiantza === "Handia"
                             ? "bg-euskara/10 text-euskara border-euskara/25"
@@ -1884,6 +1902,12 @@ export default function PilotuenKatalogoa() {
                         }`}
                       >
                         {row.konfiantza}
+                        {currentUser?.role === "admin" &&
+                          typeof row.konfiantzaPuntuak === "number" && (
+                            <span className="ml-1 font-mono opacity-80">
+                              ({row.konfiantzaPuntuak}/100)
+                            </span>
+                          )}
                       </span>
                     </td>
                   </tr>

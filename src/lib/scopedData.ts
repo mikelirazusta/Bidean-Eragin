@@ -38,6 +38,9 @@ export interface PilotuEmaitzaAgregatua {
   diff: AldeaTartea | null;
   konfiantza: "Handia" | "Ertaina" | "Baxua";
   konfiantzaRank: number;
+  konfiantzaArrazoia?: string;
+  konfiantzaPuntuak?: number; // 0-100 sendotasun-puntuazioa (admin-ek bakarrik ikusten du)
+  konfiantzaXehakapena?: string; // Osagaien laburpena (admin-ek bakarrik)
   heterogeneoa?: boolean;
 }
 
@@ -93,7 +96,9 @@ function computePilotuEmaitzak(
   pilotuak: Pilotua[],
   validEsperimentuak: Esperimentua[],
   validNeurketak: Neurketa[],
-  liburutegiEmaitzak: LiburutegiPilotuEmaitza[]
+  liburutegiEmaitzak: LiburutegiPilotuEmaitza[],
+  allEragileak: Eragilea[],
+  viewerRole: "admin" | "eragilea"
 ): PilotuEmaitzaAgregatua[] {
   const getPhaseTotals = (expId: string, phase: Fasea) => {
     const list = validNeurketak.filter((n) => n.esperimentu_id === expId && n.unea === phase);
@@ -126,6 +131,7 @@ function computePilotuEmaitzak(
   };
 
   const libMap = new Map(liburutegiEmaitzak.map((l) => [l.pilotu_id, l]));
+  const eragileMap = new Map(allEragileak.map((er) => [er.id, er]));
 
   return pilotuak
     .map((pilotu) => {
@@ -136,21 +142,37 @@ function computePilotuEmaitzak(
 
       let neurketaKopurua = 0;
       let elkarrizketaKopurua = 0;
+      let passingIndividualCount = 0;
+      let minValidDaysAcrossExps = 0;
+      const independentGroupKeys = new Set<string>();
       const estratuakT1T0: Array<{ x0: number; n0: number; x1: number; n1: number }> = [];
 
       completedExps.forEach((exp) => {
+        const er = eragileMap.get(exp.eragile_id);
+        const groupKey = (er?.gune_taldea || "").trim() || exp.eragile_id;
+        independentGroupKeys.add(groupKey);
+
         const t0 = getPhaseTotals(exp.id, "T0");
         const t1 = getPhaseTotals(exp.id, "T1");
         const t2 = getPhaseTotals(exp.id, "T2");
         neurketaKopurua += t0.count + t1.count + t2.count;
         elkarrizketaKopurua += t0.tot + t1.tot + t2.tot;
 
+        const faseak = buildExpDays(exp.id, validNeurketak);
+        const phi = gainsakabanaketa(faseak);
+        const t0ValidDays = faseak.T0.filter((d) => d.balioduna).length;
+        const t1ValidDays = faseak.T1.filter((d) => d.balioduna).length;
+        minValidDaysAcrossExps += Math.min(t0ValidDays, t1ValidDays);
+
         if (t0.tot > 0 && t1.tot > 0) {
-          const faseak = buildExpDays(exp.id, validNeurketak);
-          const phi = gainsakabanaketa(faseak);
           const eff0 = laginEraginkorra(t0.eusk, t0.tot, phi);
           const eff1 = laginEraginkorra(t1.eusk, t1.tot, phi);
           estratuakT1T0.push({ x0: eff0.xe, n0: eff0.ne, x1: eff1.xe, n1: eff1.ne });
+
+          // Bakarkako semaforo estandarra betetzen duen (≥ 3 egun, ≥ 60 elkarrizketa, ne ≥ 40 T0 eta T1en)
+          const pass0 = t0ValidDays >= 3 && t0.tot >= 60 && eff0.ne >= 40;
+          const pass1 = t1ValidDays >= 3 && t1.tot >= 60 && eff1.ne >= 40;
+          if (pass0 && pass1) passingIndividualCount += 1;
         }
       });
 
@@ -171,8 +193,6 @@ function computePilotuEmaitzak(
         }
       }
 
-      // Estratu bakarra edo liburutegi-muga oraindik osatu gabea bada:
-      // estratifikatua (MH) edo Newcombe (φ zuzendua) T1 − T0 erabili (INOIZ ez zaku bakarrean)
       if (!diff && !heterogeneoa && estratuakT1T0.length > 0) {
         if (estratuakT1T0.length === 1) {
           const s = estratuakT1T0[0];
@@ -190,18 +210,79 @@ function computePilotuEmaitzak(
       }
 
       const eraginPuntu = diff ? Math.round(diff.d * 100) : 0;
+      const independentPlaces = independentGroupKeys.size;
+      const mendekotasuna = Boolean(
+        lib?.t1_t0.mendekotasuna || independentPlaces < completedExps.length
+      );
+      const clearEffect = Boolean(!heterogeneoa && diff && (diff.behea > 0 || diff.goia < 0));
 
+      // Konfiantza-maila zorrotza (publikoarentzat eta adminentzat): Baxua / Ertaina / Handia
       let konfiantza: "Handia" | "Ertaina" | "Baxua" = "Baxua";
       let konfiantzaRank = 1;
-      if (!heterogeneoa && diff && (diff.behea > 0 || diff.goia < 0)) {
-        if (elkarrizketaKopurua >= 200 || completedExps.length >= 3) {
-          konfiantza = "Handia";
-          konfiantzaRank = 3;
+      if (
+        clearEffect &&
+        !mendekotasuna &&
+        independentPlaces >= 3 &&
+        passingIndividualCount >= 2 &&
+        elkarrizketaKopurua >= 300
+      ) {
+        konfiantza = "Handia";
+        konfiantzaRank = 3;
+      } else if (
+        clearEffect &&
+        !mendekotasuna &&
+        passingIndividualCount >= 1 &&
+        (independentPlaces >= 2 || elkarrizketaKopurua >= 200)
+      ) {
+        konfiantza = "Ertaina";
+        konfiantzaRank = 2;
+      }
+
+      const arrazoiak: string[] = [];
+      if (heterogeneoa) arrazoiak.push("Eragina tokiaren arabera aldatzen da");
+      else if (!clearEffect) arrazoiak.push("Aldea zoriz azal daiteke");
+      if (passingIndividualCount === 0) {
+        arrazoiak.push("Egun edo elkarrizketa gutxiegi fase bakoitzean (≥3 egun eta ≥60 elk. behar dira)");
+      }
+      if (mendekotasuna) arrazoiak.push("Toki berean eta egun berean neurtutako datuak");
+      if (independentPlaces < 2) arrazoiak.push("Toki independente bakarra");
+      const konfiantzaArrazoia =
+        arrazoiak.length > 0 ? arrazoiak.join(" · ") : "Hainbat toki independentetan berretsia";
+
+      // 0-100 sendotasun-puntuazioa (admin-ek bakarrik ikusten du)
+      let ptsTokiak = independentPlaces >= 3 ? 30 : independentPlaces === 2 ? 20 : mendekotasuna ? 10 : 8;
+      const avgMinDays = completedExps.length > 0 ? minValidDaysAcrossExps / completedExps.length : 0;
+      let ptsLagina =
+        Math.min(15, Math.round((avgMinDays / 3) * 15)) +
+        Math.min(15, Math.round((elkarrizketaKopurua / 300) * 15));
+      if (passingIndividualCount === 0) ptsLagina = Math.min(ptsLagina, 15);
+
+      let ptsTartea = 0;
+      if (!heterogeneoa && diff) {
+        if (clearEffect) {
+          const marginFromZero = diff.behea > 0 ? diff.behea : Math.abs(diff.goia);
+          ptsTartea = 15 + Math.min(10, Math.round((marginFromZero * 100) / 10 * 10));
         } else {
-          konfiantza = "Ertaina";
-          konfiantzaRank = 2;
+          ptsTartea = Math.min(10, Math.round(Math.abs(diff.d) * 50));
         }
       }
+
+      let ptsKoherentzia = 0;
+      if (!heterogeneoa) {
+        if (completedExps.length >= 2 && !mendekotasuna) ptsKoherentzia = 15;
+        else if (completedExps.length >= 2 && mendekotasuna) ptsKoherentzia = 8;
+        else ptsKoherentzia = 5;
+      }
+
+      const rawScore = Math.max(1, Math.min(100, ptsTokiak + ptsLagina + ptsTartea + ptsKoherentzia));
+      // Mailarekin koherente mantendu (Baxua <= 49, Ertaina <= 79)
+      const konfiantzaPuntuak =
+        konfiantza === "Baxua"
+          ? Math.min(49, rawScore)
+          : konfiantza === "Ertaina"
+          ? Math.min(79, Math.max(50, rawScore))
+          : Math.max(80, rawScore);
+      const konfiantzaXehakapena = `Tokiak: ${ptsTokiak}/30 · Egunak/lagina: ${ptsLagina}/30 · Tartea: ${ptsTartea}/25 · Koherentzia: ${ptsKoherentzia}/15`;
 
       return {
         pilotu_id: pilotu.id,
@@ -212,6 +293,10 @@ function computePilotuEmaitzak(
         diff,
         konfiantza,
         konfiantzaRank,
+        konfiantzaArrazoia,
+        ...(viewerRole === "admin"
+          ? { konfiantzaPuntuak, konfiantzaXehakapena }
+          : {}),
         heterogeneoa,
       };
     })
@@ -504,7 +589,9 @@ export function getScopedBootstrapData(session: SessionPayload | null): ScopedBo
     pilotuak,
     validEsperimentuak,
     validNeurketak,
-    liburutegiEmaitzak
+    liburutegiEmaitzak,
+    allEragileak,
+    session.role
   );
   const egunBerekoAbisuak = computeEgunBerekoAbisuak(
     allEragileak,
