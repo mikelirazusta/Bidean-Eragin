@@ -156,6 +156,7 @@ export default function PilotuenKatalogoa() {
             diff: stat.diff,
             konfiantza: stat.konfiantza,
             konfiantzaRank: stat.konfiantzaRank,
+            heterogeneoa: Boolean(stat.heterogeneoa),
           };
         })
         .filter((x): x is NonNullable<typeof x> => x !== null);
@@ -213,6 +214,7 @@ export default function PilotuenKatalogoa() {
           diff,
           konfiantza,
           konfiantzaRank,
+          heterogeneoa: false,
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
@@ -1647,7 +1649,9 @@ export default function PilotuenKatalogoa() {
                           : "text-ink"
                       }`}
                     >
-                      {completedStats.eraginPuntu > 0 ? `+${completedStats.eraginPuntu}` : completedStats.eraginPuntu} puntu · {completedStats.konfiantza}
+                      {completedStats.heterogeneoa
+                        ? "Aldakorra (tokiaren arabera)"
+                        : `${completedStats.eraginPuntu > 0 ? `+${completedStats.eraginPuntu}` : completedStats.eraginPuntu} puntu · ${completedStats.konfiantza}`}
                     </span>
                   </div>
                 )}
@@ -1854,14 +1858,18 @@ export default function PilotuenKatalogoa() {
                     >
                       <span
                         className={
-                          row.eraginPuntu > 0
+                          row.heterogeneoa
+                            ? "text-amber-800"
+                            : row.eraginPuntu > 0
                             ? "text-euskara"
                             : row.eraginPuntu < 0
                             ? "text-terracotta"
                             : "text-ink"
                         }
                       >
-                        {row.eraginPuntu > 0 ? `+${row.eraginPuntu}` : row.eraginPuntu} puntu
+                        {row.heterogeneoa
+                          ? "Aldakorra"
+                          : `${row.eraginPuntu > 0 ? `+${row.eraginPuntu}` : row.eraginPuntu} puntu`}
                       </span>
                     </td>
                     <td className="py-3 pl-2 text-right">

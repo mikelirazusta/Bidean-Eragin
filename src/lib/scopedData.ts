@@ -38,6 +38,7 @@ export interface PilotuEmaitzaAgregatua {
   diff: AldeaTartea | null;
   konfiantza: "Handia" | "Ertaina" | "Baxua";
   konfiantzaRank: number;
+  heterogeneoa?: boolean;
 }
 
 export interface LiburutegiEstratuDatua {
@@ -91,7 +92,8 @@ export interface ScopedBootstrapData {
 function computePilotuEmaitzak(
   pilotuak: Pilotua[],
   validEsperimentuak: Esperimentua[],
-  validNeurketak: Neurketa[]
+  validNeurketak: Neurketa[],
+  liburutegiEmaitzak: LiburutegiPilotuEmaitza[]
 ): PilotuEmaitzaAgregatua[] {
   const getPhaseTotals = (expId: string, phase: Fasea) => {
     const list = validNeurketak.filter((n) => n.esperimentu_id === expId && n.unea === phase);
@@ -123,6 +125,8 @@ function computePilotuEmaitzak(
     return osoak("T0") >= saioMin && osoak("T1") >= saioMin && osoak("T2") >= saioMin;
   };
 
+  const libMap = new Map(liburutegiEmaitzak.map((l) => [l.pilotu_id, l]));
+
   return pilotuak
     .map((pilotu) => {
       const completedExps = validEsperimentuak.filter(
@@ -132,10 +136,7 @@ function computePilotuEmaitzak(
 
       let neurketaKopurua = 0;
       let elkarrizketaKopurua = 0;
-      let t0X = 0;
-      let t0N = 0;
-      let postX = 0;
-      let postN = 0;
+      const estratuakT1T0: Array<{ x0: number; n0: number; x1: number; n1: number }> = [];
 
       completedExps.forEach((exp) => {
         const t0 = getPhaseTotals(exp.id, "T0");
@@ -144,19 +145,55 @@ function computePilotuEmaitzak(
         neurketaKopurua += t0.count + t1.count + t2.count;
         elkarrizketaKopurua += t0.tot + t1.tot + t2.tot;
 
-        const post = exp.t2_mota === "kentzea" ? t1 : t2;
-        t0X += t0.eusk;
-        t0N += t0.tot;
-        postX += post.eusk;
-        postN += post.tot;
+        if (t0.tot > 0 && t1.tot > 0) {
+          const faseak = buildExpDays(exp.id, validNeurketak);
+          const phi = gainsakabanaketa(faseak);
+          const eff0 = laginEraginkorra(t0.eusk, t0.tot, phi);
+          const eff1 = laginEraginkorra(t1.eusk, t1.tot, phi);
+          estratuakT1T0.push({ x0: eff0.xe, n0: eff0.ne, x1: eff1.xe, n1: eff1.ne });
+        }
       });
 
-      const diff = t0N > 0 && postN > 0 ? aldea(t0X, t0N, postX, postN) : null;
+      // Lehenetsi Liburutegiko Mantel-Haenszel (T1 − T0) emaitza estratifikatua
+      const lib = libMap.get(pilotu.id);
+      let diff: AldeaTartea | null = null;
+      let heterogeneoa = false;
+
+      if (lib?.t1_t0.mh) {
+        if (lib.t1_t0.mh.heterogeneoa) {
+          heterogeneoa = true;
+        } else if (lib.t1_t0.bateratuaErakutsi) {
+          diff = {
+            d: lib.t1_t0.mh.rd,
+            behea: lib.t1_t0.mh.behea,
+            goia: lib.t1_t0.mh.goia,
+          };
+        }
+      }
+
+      // Estratu bakarra edo liburutegi-muga oraindik osatu gabea bada:
+      // estratifikatua (MH) edo Newcombe (φ zuzendua) T1 − T0 erabili (INOIZ ez zaku bakarrean)
+      if (!diff && !heterogeneoa && estratuakT1T0.length > 0) {
+        if (estratuakT1T0.length === 1) {
+          const s = estratuakT1T0[0];
+          diff = aldea(s.x0, s.n0, s.x1, s.n1);
+        } else {
+          const mh = mantelHaenszelRD(estratuakT1T0);
+          if (mh) {
+            if (mh.heterogeneoa) {
+              heterogeneoa = true;
+            } else {
+              diff = { d: mh.rd, behea: mh.behea, goia: mh.goia };
+            }
+          }
+        }
+      }
+
       const eraginPuntu = diff ? Math.round(diff.d * 100) : 0;
 
       let konfiantza: "Handia" | "Ertaina" | "Baxua" = "Baxua";
       let konfiantzaRank = 1;
-      if (diff && (diff.behea > 0 || diff.goia < 0)) {
+      if (!heterogeneoa && diff && (diff.behea > 0 || diff.goia < 0)) {
         if (elkarrizketaKopurua >= 200 || completedExps.length >= 3) {
           konfiantza = "Handia";
           konfiantzaRank = 3;
@@ -175,9 +212,10 @@ function computePilotuEmaitzak(
         diff,
         konfiantza,
         konfiantzaRank,
+        heterogeneoa,
       };
     })
-    .filter((x): x is PilotuEmaitzaAgregatua => x !== null);
+    .filter((x): x is NonNullable<typeof x> => x !== null);
 }
 
 function buildExpDays(expId: string, validNeurketak: Neurketa[]): Record<Fasea, EgunDatua[]> {
@@ -454,7 +492,6 @@ export function getScopedBootstrapData(session: SessionPayload | null): ScopedBo
   const validNudges = allNudges.filter((nd) => validEragileIds.has(nd.eragile_id));
 
   const ownId = session.eragile_id || "";
-  const pilotuEmaitzak = computePilotuEmaitzak(pilotuak, validEsperimentuak, validNeurketak);
   const liburutegiEmaitzak = computeLiburutegiEmaitzak(
     pilotuak,
     validEsperimentuak,
@@ -462,6 +499,12 @@ export function getScopedBootstrapData(session: SessionPayload | null): ScopedBo
     allEragileak,
     session.role,
     ownId
+  );
+  const pilotuEmaitzak = computePilotuEmaitzak(
+    pilotuak,
+    validEsperimentuak,
+    validNeurketak,
+    liburutegiEmaitzak
   );
   const egunBerekoAbisuak = computeEgunBerekoAbisuak(
     allEragileak,
