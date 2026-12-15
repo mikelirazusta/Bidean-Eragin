@@ -1097,10 +1097,17 @@ export default function ZentroDashboard() {
                       <button
                         type="button"
                         onClick={() => setExpToDelete(currentExp)}
-                        className="p-1.5 rounded-lg bg-paper hover:bg-terracotta/10 text-ink-muted hover:text-terracotta border border-line hover:border-terracotta/25 transition cursor-pointer print:hidden"
-                        title="Ezabatu hipotesia"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-paper hover:bg-terracotta/10 text-ink-muted hover:text-terracotta border border-line hover:border-terracotta/25 text-[11px] font-semibold transition cursor-pointer print:hidden"
+                        title={
+                          currentExp.estatusa === "Amaituta"
+                            ? "Ezabatu esperimentua"
+                            : "Utzi bertan behera martxan dagoen esperimentua"
+                        }
                       >
                         <Trash2 className="w-3.5 h-3.5" />
+                        <span>
+                          {currentExp.estatusa === "Amaituta" ? "Ezabatu" : "Utzi bertan behera"}
+                        </span>
                       </button>
                     </>
                   )}
@@ -2638,10 +2645,14 @@ export default function ZentroDashboard() {
               </div>
               <div>
                 <h3 className="font-bold text-ink text-base">
-                  Hipotesia ezabatu?
+                  {expToDelete.estatusa === "Amaituta"
+                    ? "Esperimentua ezabatu?"
+                    : "Esperimentua bertan behera utzi?"}
                 </h3>
                 <p className="text-xs text-ink-muted mt-1 leading-relaxed">
-                  Ziur zaude hipotesi hau eta hari lotutako neurketak ezabatu nahi dituzula? Beste hipotesi bat sor dezakezu gero.
+                  {expToDelete.estatusa === "Amaituta"
+                    ? "Ziur zaude esperimentu hau eta hari lotutako neurketak ezabatu nahi dituzula?"
+                    : "Ziur zaude martxan dagoen esperimentu hau bertan behera utzi eta ezabatu nahi duzula (bere neurketekin batera)? Ondoren pilotu berri bat hasi ahal izango duzu."}
                 </p>
               </div>
             </div>
@@ -2668,7 +2679,13 @@ export default function ZentroDashboard() {
                 className="px-5 py-2.5 bg-terracotta hover:opacity-95 text-white font-bold text-xs rounded-xl transition shadow-md flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>{isDeletingExp ? "Ezabatzen..." : "Bai, ezabatu"}</span>
+                <span>
+                  {isDeletingExp
+                    ? "Ezabatzen..."
+                    : expToDelete.estatusa === "Amaituta"
+                    ? "Bai, ezabatu"
+                    : "Bai, utzi bertan behera"}
+                </span>
               </button>
             </div>
           </div>

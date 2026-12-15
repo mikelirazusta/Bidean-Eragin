@@ -113,7 +113,7 @@ export default function AdminKoadroa() {
     pilotuak,
     egunBerekoAbisuak,
     createAdminNudge,
-    createQuickPostua,
+    registerEragilea,
     createEsperimentua,
     updateEragilea,
     updateEsperimentua,
@@ -447,18 +447,14 @@ export default function AdminKoadroa() {
     setShowResetConfirmModal(false);
   };
 
-  // New Entity Modal State
+  // New Entity Modal State (kontua bakarrik sortzen du; esperimentua aparte hasten da)
   const [showNewPostModal, setShowNewPostModal] = useState(false);
   const [postName, setPostName] = useState("");
+  const [postMota, setPostMota] = useState<"ikastetxea" | "merkataritza" | "enpresa" | "aisialdia">("ikastetxea");
   const [postManager, setPostManager] = useState("");
+  const [postEmail, setPostEmail] = useState("");
+  const [postPassword, setPostPassword] = useState("");
   const [postErronka, setPostErronka] = useState("Entitatean lehen hitza eta elkarrizketa euskaraz piztea.");
-  const [postTaldea, setPostTaldea] = useState("Entitateko kideek");
-  const [postPertsonak, setPostPertsonak] = useState("herritarrekin eta bezeroekin");
-  const [postGunea, setPostGunea] = useState("harrera edo gune nagusian");
-  const [postTargetPct, setPostTargetPct] = useState(25);
-  const [postHipotesia, setPostHipotesia] = useState(
-    "Entitateko kideek esku-hartze pilotua aktibatuta, harrera-gunean lehen hitza eta elkarrizketak euskaraz %25 igoko dira."
-  );
   const [isCreatingPost, setIsCreatingPost] = useState(false);
 
   const handleCreatePostSubmit = async (e: React.FormEvent) => {
@@ -466,22 +462,24 @@ export default function AdminKoadroa() {
     if (!postName.trim()) return;
 
     setIsCreatingPost(true);
-    const created = await createQuickPostua({
+    const created = await registerEragilea({
       izena: postName.trim(),
-      arduraduna: postManager.trim() || undefined,
-      erronka_nagusia: postErronka.trim() || undefined,
-      taldea: postTaldea.trim() || undefined,
-      pertsonak: postPertsonak.trim() || undefined,
-      gunea: postGunea.trim() || undefined,
-      hipotesia: postHipotesia.trim() || undefined,
-      xede_portzentajea: postTargetPct,
+      mota: postMota,
+      arduraduna: postManager.trim() || "Arduraduna",
+      email: postEmail.trim() || `entitatea-${Date.now().toString(36)}@bideaneragin.eus`,
+      password: postPassword.trim() || undefined,
+      erronka_nagusia: postErronka.trim() || "Entitatean lehen hitza eta elkarrizketa euskaraz piztea.",
+      publikoa: 0,
     });
     setIsCreatingPost(false);
 
     if (created) {
       setPostName("");
       setPostManager("");
+      setPostEmail("");
+      setPostPassword("");
       setShowNewPostModal(false);
+      setCurrentEragileId(created.id);
     }
   };
 
@@ -2997,7 +2995,7 @@ export default function AdminKoadroa() {
                     Entitate berria gehitu
                   </h3>
                   <p className="text-xs text-ink-muted">
-                    Zehaztu entitatea eta hasierako hipotesia (aukerakoa)
+                    Kontua bakarrik sortuko da; gero nahi duzun pilotua eta esperimentua hasi ahal izango duzu.
                   </p>
                 </div>
               </div>
@@ -3019,7 +3017,7 @@ export default function AdminKoadroa() {
                   <input
                     type="text"
                     required
-                    placeholder="Adib.: Parte Zaharreko elkartea"
+                    placeholder="Adib.: Santo Tomas Lizeoa"
                     value={postName}
                     onChange={(e) => setPostName(e.target.value)}
                     className="w-full border border-line rounded-xl px-3.5 py-2 text-xs font-medium text-ink focus:ring-2 focus:ring-euskara/40 focus:outline-hidden"
@@ -3027,6 +3025,28 @@ export default function AdminKoadroa() {
                   />
                 </div>
 
+                <div>
+                  <label className="block text-xs font-bold text-ink mb-1">
+                    Mota *
+                  </label>
+                  <select
+                    value={postMota}
+                    onChange={(e) =>
+                      setPostMota(
+                        e.target.value as "ikastetxea" | "merkataritza" | "enpresa" | "aisialdia"
+                      )
+                    }
+                    className="w-full border border-line bg-white rounded-xl px-3.5 py-2 text-xs font-medium text-ink focus:ring-2 focus:ring-euskara/40 focus:outline-hidden"
+                  >
+                    <option value="ikastetxea">Ikastetxea</option>
+                    <option value="merkataritza">Merkataritza / Ostalaritza</option>
+                    <option value="enpresa">Enpresa / Bulegoa</option>
+                    <option value="aisialdia">Elkartea / Aisialdia</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-ink mb-1">
                     Arduradunaren izena (aukerakoa)
@@ -3039,87 +3059,46 @@ export default function AdminKoadroa() {
                     className="w-full border border-line rounded-xl px-3.5 py-2 text-xs font-medium text-ink focus:ring-2 focus:ring-euskara/40 focus:outline-hidden"
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-bold text-ink mb-1">
-                    Nork (taldea)
+                  <label className="block text-xs font-bold text-ink mb-1">
+                    Helbide elektronikoa (aukerakoa)
                   </label>
                   <input
-                    type="text"
-                    value={postTaldea}
-                    onChange={(e) => setPostTaldea(e.target.value)}
-                    className="w-full border border-line rounded-xl px-3 py-1.5 text-xs text-ink"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-ink mb-1">
-                    Norekin (pertsonak)
-                  </label>
-                  <input
-                    type="text"
-                    value={postPertsonak}
-                    onChange={(e) => setPostPertsonak(e.target.value)}
-                    className="w-full border border-line rounded-xl px-3 py-1.5 text-xs text-ink"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-ink mb-1">
-                    Non (gunea)
-                  </label>
-                  <input
-                    type="text"
-                    value={postGunea}
-                    onChange={(e) => setPostGunea(e.target.value)}
-                    className="w-full border border-line rounded-xl px-3 py-1.5 text-xs text-ink"
+                    type="email"
+                    placeholder="Adib.: kaixo@santotomas.eus"
+                    value={postEmail}
+                    onChange={(e) => setPostEmail(e.target.value)}
+                    className="w-full border border-line rounded-xl px-3.5 py-2 text-xs font-medium text-ink focus:ring-2 focus:ring-euskara/40 focus:outline-hidden"
                   />
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-ink mb-1">
-                  Euskararen xede-igoera (%):
-                </label>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="range"
-                    min="5"
-                    max="90"
-                    step="5"
-                    value={postTargetPct}
-                    onChange={(e) => setPostTargetPct(Number(e.target.value))}
-                    className="flex-1 accent-emerald-600"
-                  />
-                  <span className="font-extrabold text-sm text-euskara bg-euskara/10 px-2.5 py-1 rounded-lg border border-euskara/25">
-                    +%{postTargetPct}
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-bold text-ink">
-                    Hipotesia (nahi duzun bezala idatzi edo moldatu)
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-ink mb-1">
+                    Hasierako pasahitza (aukerakoa)
                   </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPostHipotesia(
-                        `Gure ustez, ${postTaldea || "entitateko kideek"} ${postPertsonak || "herritarrekin eta bezeroekin"}, ${postGunea || "harrera edo gune nagusian"} esku-hartze pilotua aktibatuta, euskararen erabilera %${postTargetPct} igoko da.`
-                      )
-                    }
-                    className="text-[10px] font-bold text-euskara hover:underline cursor-pointer"
-                  >
-                    Eguneratu txantiloiarekin
-                  </button>
+                  <input
+                    type="text"
+                    placeholder="Utzi hutsik lehenetsirako"
+                    value={postPassword}
+                    onChange={(e) => setPostPassword(e.target.value)}
+                    className="w-full border border-line rounded-xl px-3.5 py-2 text-xs font-medium text-ink focus:ring-2 focus:ring-euskara/40 focus:outline-hidden"
+                  />
                 </div>
-                <textarea
-                  rows={3}
-                  value={postHipotesia}
-                  onChange={(e) => setPostHipotesia(e.target.value)}
-                  className="w-full border border-euskara/40 bg-euskara/10 rounded-xl px-3.5 py-2 text-xs font-semibold text-ink focus:ring-2 focus:ring-euskara/40 focus:outline-hidden"
-                />
+
+                <div>
+                  <label className="block text-xs font-bold text-ink mb-1">
+                    Erronka nagusia
+                  </label>
+                  <input
+                    type="text"
+                    value={postErronka}
+                    onChange={(e) => setPostErronka(e.target.value)}
+                    className="w-full border border-line rounded-xl px-3.5 py-2 text-xs font-medium text-ink focus:ring-2 focus:ring-euskara/40 focus:outline-hidden"
+                  />
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2">
