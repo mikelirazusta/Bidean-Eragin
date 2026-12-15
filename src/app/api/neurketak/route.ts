@@ -134,7 +134,8 @@ export async function POST(request: Request) {
     const id = "neu-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
     const now = new Date();
     const maxFutureMs = now.getTime() + 5 * 60 * 1000; // 5 min clock skew tolerance
-    const minPastMs = now.getTime() - 30 * 86400 * 1000; // 30 days
+    const maxPastDays = auth.session.role === "admin" ? 3650 : 365;
+    const minPastMs = now.getTime() - maxPastDays * 86400 * 1000;
 
     let resolvedHasiera: string | null = null;
     if (hasiera_ordu) {
@@ -153,7 +154,7 @@ export async function POST(request: Request) {
       }
       if (parsedStart.getTime() < minPastMs) {
         return NextResponse.json(
-          { success: false, error: "Neurketa ezin da 30 egun baino lehenagoko datarekin gorde." },
+          { success: false, error: "Neurketa-data zaharregia da. Egiaztatu urtea." },
           { status: 400 }
         );
       }

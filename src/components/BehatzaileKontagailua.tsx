@@ -1958,7 +1958,7 @@ export default function BehatzaileKontagailua() {
                   Paperean neurtutako saioa ({phase})
                 </h3>
                 <p className="text-[11px] text-ink-muted">
-                  Sartu eskuz kontaketak, data eta ordu-tartea (azken 30 egunetakoak).
+                  Sartu eskuz kontaketak, data eta ordu-tartea.
                 </p>
               </div>
               <button
