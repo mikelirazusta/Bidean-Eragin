@@ -830,6 +830,10 @@ export function faseSemaforoa(
     .sort((a, b) => (a.hasiera_ordu || a.data_ordu).localeCompare(b.hasiera_ordu || b.data_ordu));
 
   if (osoaList.length < saioMin) {
+    const extraInfo =
+      phaseNeurketak.length > osoaList.length
+        ? ` (${phaseNeurketak.length} erregistratuta guztira; gainerakoak protokolotik kanpo edo <${nMin} elk.)`
+        : "";
     return {
       kolorea: "gorria",
       osoaKopurua: osoaList.length,
@@ -838,7 +842,7 @@ export function faseSemaforoa(
       aldakortasuna: null,
       pct,
       totalN,
-      mezua: `Ez dago prest — ${fasea}: ${osoaList.length}/${saioMin} saio oso.`,
+      mezua: `Ez dago prest — ${fasea}: ${osoaList.length}/${saioMin} saio oso${extraInfo}.`,
     };
   }
 

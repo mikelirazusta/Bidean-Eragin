@@ -902,11 +902,11 @@ export default function ZentroDashboard() {
                 ? "Nahi baduzue, saio gehiago gehitu ditzakezue edo PDF txostena inprimatu."
                 : activePhase === "T0"
                 ? t0Semaforoa.kolorea !== "berdea"
-                  ? `T0: ${t0Semaforoa.osoaKopurua}/${saioGutxienekoa} saio oso. Neurtu berriro egun eta ordu berean, esku-hartzea martxan jarri gabe.`
+                  ? `T0: ${t0Stats ? `${t0Stats.count} saio erregistratuta (${t0Semaforoa.osoaKopurua}/${saioGutxienekoa} saio oso)` : `0/${saioGutxienekoa} saio oso`}. Neurtu berriro egun eta ordu berean, esku-hartzea martxan jarri gabe.`
                   : `Oinarri-lerroa egonkor dago (%${t0Stats ? formatDecimalEu(t0Stats.pct) : "0"}, ${t0Stats?.totalInteractions || 0} elkarrizketa). Orain jar dezakezue pilotua martxan («Hasi T1»).`
                 : activePhase === "T1"
-                ? `T1: ${t1Semaforoa.osoaKopurua}/${saioGutxienekoa} saio oso${t1Stats ? ` (%${formatDecimalEu(t1Stats.pct)}, ${t1Stats.totalInteractions} elkarrizketa)` : ""}. Gutxienez ${saioGutxienekoa} saio gomendatzen dira egun eta ordu berean.`
-                : `T2: ${t2Semaforoa.osoaKopurua}/${saioGutxienekoa} saio oso${t2Stats ? ` (%${formatDecimalEu(t2Stats.pct)}, ${t2Stats.totalInteractions} elkarrizketa)` : ""}. Gutxienez ${saioGutxienekoa} saio gomendatzen dira egun eta ordu berean.`}
+                ? `T1: ${t1Stats ? `${t1Stats.count} saio erregistratuta (${t1Semaforoa.osoaKopurua}/${saioGutxienekoa} saio oso, %${formatDecimalEu(t1Stats.pct)}, ${t1Stats.totalInteractions} elkarrizketa)` : `0/${saioGutxienekoa} saio oso`}. Gutxienez ${saioGutxienekoa} saio gomendatzen dira egun eta ordu berean.`
+                : `T2: ${t2Stats ? `${t2Stats.count} saio erregistratuta (${t2Semaforoa.osoaKopurua}/${saioGutxienekoa} saio oso, %${formatDecimalEu(t2Stats.pct)}, ${t2Stats.totalInteractions} elkarrizketa)` : `0/${saioGutxienekoa} saio oso`}. Gutxienez ${saioGutxienekoa} saio gomendatzen dira egun eta ordu berean.`}
             </p>
             {currentExp && currentExp.estatusa !== "Amaituta" && (
               <div

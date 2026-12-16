@@ -1971,38 +1971,151 @@ export default function BehatzaileKontagailua() {
             </div>
 
             <form onSubmit={handleSavePaperEntry} className="space-y-3.5">
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[11px] font-bold text-ink mb-1">Data *</label>
-                  <input
-                    type="date"
-                    required
-                    value={paperDate}
-                    onChange={(e) => setPaperDate(e.target.value)}
-                    className="w-full border border-line rounded-xl px-2.5 py-2 text-xs font-medium text-ink"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-ink mb-1">Hasiera *</label>
-                  <input
-                    type="time"
-                    required
-                    value={paperStartTime}
-                    onChange={(e) => setPaperStartTime(e.target.value)}
-                    className="w-full border border-line rounded-xl px-2.5 py-2 text-xs font-medium text-ink"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-ink mb-1">Amaiera *</label>
-                  <input
-                    type="time"
-                    required
-                    value={paperEndTime}
-                    onChange={(e) => setPaperEndTime(e.target.value)}
-                    className="w-full border border-line rounded-xl px-2.5 py-2 text-xs font-medium text-ink"
-                  />
-                </div>
-              </div>
+              {(() => {
+                const HILABETEAK_EU = [
+                  "Urtarrila",
+                  "Otsaila",
+                  "Martxoa",
+                  "Apirila",
+                  "Maiatza",
+                  "Ekaina",
+                  "Uztaila",
+                  "Abuztua",
+                  "Iraila",
+                  "Urria",
+                  "Azaroa",
+                  "Abendua",
+                ];
+                const [yStr, mStr, dStr] = (paperDate || new Date().toISOString().slice(0, 10)).split("-");
+                const selYear = Number(yStr) || new Date().getFullYear();
+                const selMonth = Number(mStr) || 1;
+                const selDay = Number(dStr) || 1;
+                const daysInMonth = new Date(selYear, selMonth, 0).getDate();
+                const clampedDay = Math.min(selDay, daysInMonth);
+                const updateDate = (y: number, m: number, d: number) => {
+                  const maxD = new Date(y, m, 0).getDate();
+                  const safeD = Math.min(d, maxD);
+                  setPaperDate(
+                    `${y}-${String(m).padStart(2, "0")}-${String(safeD).padStart(2, "0")}`
+                  );
+                };
+                const currentYear = new Date().getFullYear();
+                const years = Array.from({ length: 6 }, (_, i) => currentYear - 4 + i);
+                const [sh, sm] = (paperStartTime || "11:00").split(":");
+                const [eh, em] = (paperEndTime || "11:30").split(":");
+                const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0"));
+                const minutes = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0"));
+                const safeSm = minutes.includes(sm) ? sm : "00";
+                const safeEm = minutes.includes(em) ? em : "30";
+
+                return (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-ink mb-1">Data *</label>
+                      <div className="grid grid-cols-3 gap-2">
+                        <select
+                          aria-label="Urtea"
+                          value={selYear}
+                          onChange={(e) => updateDate(Number(e.target.value), selMonth, clampedDay)}
+                          className="w-full border border-line bg-white rounded-xl px-2 py-2 text-xs font-medium text-ink"
+                        >
+                          {years.map((y) => (
+                            <option key={y} value={y}>
+                              {y}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label="Hilabetea"
+                          value={selMonth}
+                          onChange={(e) => updateDate(selYear, Number(e.target.value), clampedDay)}
+                          className="w-full border border-line bg-white rounded-xl px-2 py-2 text-xs font-medium text-ink"
+                        >
+                          {HILABETEAK_EU.map((izena, idx) => (
+                            <option key={izena} value={idx + 1}>
+                              {izena}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label="Eguna"
+                          value={clampedDay}
+                          onChange={(e) => updateDate(selYear, selMonth, Number(e.target.value))}
+                          className="w-full border border-line bg-white rounded-xl px-2 py-2 text-xs font-medium text-ink"
+                        >
+                          {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => (
+                            <option key={d} value={d}>
+                              {d}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-ink mb-1">Hasiera-ordua *</label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <select
+                            aria-label="Hasierako ordua"
+                            value={sh || "11"}
+                            onChange={(e) => setPaperStartTime(`${e.target.value}:${safeSm}`)}
+                            className="w-full border border-line bg-white rounded-xl px-2 py-2 text-xs font-medium text-ink"
+                          >
+                            {hours.map((h) => (
+                              <option key={h} value={h}>
+                                {h}h
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            aria-label="Hasierako minutuak"
+                            value={safeSm}
+                            onChange={(e) => setPaperStartTime(`${sh || "11"}:${e.target.value}`)}
+                            className="w-full border border-line bg-white rounded-xl px-2 py-2 text-xs font-medium text-ink"
+                          >
+                            {minutes.map((m) => (
+                              <option key={m} value={m}>
+                                :{m}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-ink mb-1">Amaiera-ordua *</label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <select
+                            aria-label="Amaierako ordua"
+                            value={eh || "11"}
+                            onChange={(e) => setPaperEndTime(`${e.target.value}:${safeEm}`)}
+                            className="w-full border border-line bg-white rounded-xl px-2 py-2 text-xs font-medium text-ink"
+                          >
+                            {hours.map((h) => (
+                              <option key={h} value={h}>
+                                {h}h
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            aria-label="Amaierako minutuak"
+                            value={safeEm}
+                            onChange={(e) => setPaperEndTime(`${eh || "11"}:${e.target.value}`)}
+                            className="w-full border border-line bg-white rounded-xl px-2 py-2 text-xs font-medium text-ink"
+                          >
+                            {minutes.map((m) => (
+                              <option key={m} value={m}>
+                                :{m}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
