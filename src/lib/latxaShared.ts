@@ -229,6 +229,26 @@ export function buildLatxaResult(
     }
   }
 
+  if (parsedData) {
+    // Normalizatu testu-eremuak (Latxak array gisa itzultzen baditu, kate bakar bihurtu)
+    const stringFields = [
+      "ondorio_orokorra",
+      "joera_kualitatiboak",
+      "arrakasta_gakoak",
+      "txosten_exekutiboa",
+      "ondorio_nagusia",
+      "oharren_analisia",
+      "balorazio_kuantitatiboa",
+      "txosten_laburpena",
+    ];
+    for (const key of stringFields) {
+      const val = parsedData[key];
+      if (Array.isArray(val)) {
+        parsedData[key] = val.map((item) => `• ${String(item)}`).join("\n");
+      }
+    }
+  }
+
   if (
     (ekintza === "ondorioak_eta_analisia" && parsedData.ondorio_nagusia) ||
     (ekintza === "komunitate_txostena" && parsedData.ondorio_orokorra)
@@ -494,19 +514,25 @@ ERANTZUN BETI JSON FORMATUAN (markdown gabe):
     const { komunitate_datuak: kDatuak, oharrak_zerrenda: oharrak } = body;
 
     const systemPrompt = `Bagera Euskaltzaleen Elkarteko Bidean Eragin egitasmoko ikertzaile soziolinguistiko nagusia zara.
-Donostiako entitate guztiek egindako esperimentuen datu kuantitatiboak eta behatzaileen ohar kualitatiboak gurutzatu behar dituzu, komunitate osoko TXOSTEN EXEKUTIBO BATERATU bat sortzeko.
+Donostiako entitate guztiek egindako esperimentuen datu kuantitatiboak eta behatzaileen ohar kualitatiboak gurutzatu behar dituzu, komunitate osoko TXOSTEN EXEKUTIBO BATERATU zintzo eta zorrotz bat sortzeko.
 
-ERANTZUN BETI JSON FORMATUAN (markdown gabe):
+HIZKERA ETA ZINTZOTASUN ARAUAK (NAHITAEZKOAK):
+1. INOIZ EZ erabili "frogatu da", "baieztatu da", "egiaztatu da" edo "esanguratsua" bezalako esaldiak.
+2. Lagin txikiak, egun gutxi edo merkatu/toki bereko postuak badira, esan argi eta lasai ("oraindik goizegi da ondorio sendoak ateratzeko", "aldea zoriz azal daiteke", "datu gehiago behar dira"). Ez puztu inoiz emaitzak.
+3. Euskara batua erabili, Gipuzkoako erabilerari egokitua ("gabe", inoiz ez "barik").
+4. JSONeko eremu guztiak (gomendio_estrategikoak izan ezik) TESTU-KATE BAKARRAK (string) izan behar dira, EZ array-ak.
+
+ERANTZUN BETI JSON FORMATU BALIOZKOAN (markdown gabe, \`\`\` gabe):
 {
-  "ondorio_orokorra": "Donostiako komunitatearen bilakaera soziolinguistikoaren balorazio globala (1-2 paragrafo).",
-  "joera_kualitatiboak": "Entitate guztietako behatzaileen oharretan errepikatzen diren portaera-ereduak, inertziak eta erreakzioak.",
-  "arrakasta_gakoak": "Emaitza onenak lortu dituzten esperimentu eta sektoreetan funtzionatu duten gako praktikoak.",
+  "ondorio_orokorra": "Donostiako komunitatearen bilakaera soziolinguistikoaren balorazio global zintzoa (1-2 paragrafo).",
+  "joera_kualitatiboak": "Entitate guztietako behatzaileen oharretan errepikatzen diren portaera-ereduak, inertziak eta erreakzioak (testu-kate bakarra).",
+  "arrakasta_gakoak": "Emaitza onenak lortu dituzten esperimentu eta sektoreetan funtzionatu duten gako praktikoak eta mugak (testu-kate bakarra).",
   "gomendio_estrategikoak": [
     "Koordinazio-taldearentzako 1. gomendio estrategikoa",
     "Koordinazio-taldearentzako 2. gomendio estrategikoa",
     "Hurrengo faseetarako 3. gomendioa"
   ],
-  "txosten_exekutiboa": "Udalarekin, bazkideekin edo prentsarekin partekatzeko laburpen narratibo osoa eta profesionala."
+  "txosten_exekutiboa": "Udalarekin, bazkideekin edo prentsarekin partekatzeko laburpen narratibo osoa, zintzoa eta profesionala (testu-kate bakarra)."
 }`;
 
     const entitateZerrenda = (kDatuak?.eragile_laburpenak || [])
@@ -758,6 +784,9 @@ export function createLatxaProxyResponse(params: {
 
         const ct = res.headers.get("content-type") || "";
         if (ct.includes("text/event-stream") && res.body) {
+          // GARRANTZITSUA: geratu keepAlive stream-a hasi baino lehen, bestela ": ping\n\n"
+          // SSE lerro baten erdian sartzen da eta JSON tokenak galtzen dira!
+          clearInterval(keepAlive);
           const reader = res.body.getReader();
           while (true) {
             const { done, value } = await reader.read();
@@ -767,6 +796,7 @@ export function createLatxaProxyResponse(params: {
             }
           }
         } else {
+          clearInterval(keepAlive);
           const text = await res.text();
           controller.enqueue(
             encoder.encode(`event: latxa_json\ndata: ${JSON.stringify({ raw: text })}\n\n`)
