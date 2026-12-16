@@ -175,7 +175,31 @@ export function parseLatxaJsonSafely(rawContent: string): Record<string, unknown
           return parsed as Record<string, unknown>;
         }
       } catch {
-        return null;
+        // Continue to truncated JSON recovery
+      }
+    }
+  }
+
+  // 4. Truncated JSON recovery (e.g. if output stopped before closing '}')
+  const firstBrace = stripped.indexOf("{");
+  if (firstBrace !== -1) {
+    let partial = stripped.slice(firstBrace).replace(/[\u0000-\u0019]+/g, " ").trim();
+    // Try stripping trailing incomplete key/value or comma and closing open brackets/braces
+    const attempts = [
+      partial.replace(/,\s*$/, "") + "}",
+      partial.replace(/,\s*"[^"]*":?\s*[^}\]]*$/, "") + "}",
+      partial.replace(/,\s*$/, "") + '"}',
+      partial.replace(/,\s*$/, "") + '"]}',
+    ];
+    for (const attempt of attempts) {
+      try {
+        const cleaned = attempt.replace(/,\s*([}\]])/g, "$1");
+        const parsed = JSON.parse(cleaned);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          return parsed as Record<string, unknown>;
+        }
+      } catch {
+        // try next
       }
     }
   }
@@ -645,7 +669,7 @@ export function createLatxaProxyResponse(params: {
               messages: params.messages,
               temperature: 0.4,
               top_p: 0.9,
-              max_tokens: 4096,
+              max_tokens: 12288,
               stream: true,
             }),
             signal: abortController.signal,
@@ -768,7 +792,7 @@ export function createLatxaProxyResponse(params: {
             messages: params.messages,
             temperature: 0.4,
             top_p: 0.9,
-            max_tokens: 4096,
+            max_tokens: 12288,
             stream: true,
           }),
           signal: abortController.signal,
