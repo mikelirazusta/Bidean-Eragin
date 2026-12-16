@@ -13,6 +13,21 @@ import type {
 } from "@/lib/db";
 import type { PilotuEmaitzaAgregatua, LiburutegiPilotuEmaitza } from "@/lib/scopedData";
 import type { EgunBerekoAbisua } from "@/lib/estatistika";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function safeReadJson(res: Response): Promise<any> {
+  try {
+    const text = await res.text();
+    const trimmed = text.trim();
+    if (!trimmed) return { success: false, error: `Zerbitzariak erantzun hutsa itzuli du (HTTP ${res.status}).` };
+    return JSON.parse(trimmed);
+  } catch {
+    return {
+      success: false,
+      error: `Zerbitzariak ez du erantzun baliozkorik itzuli (HTTP ${res.status}).`,
+    };
+  }
+}
 import {
   getPendingNeurketak,
   savePendingNeurketa,
@@ -208,17 +223,6 @@ interface AppContextType {
     t2_mota?: "jarraipena" | "kentzea";
     kontagailu_txantiloia?: "oinarrizkoa" | "aldaketa";
   }) => Promise<Esperimentua | null>;
-  createQuickPostua: (data: {
-    izena: string;
-    arduraduna?: string;
-    mota?: string;
-    erronka_nagusia?: string;
-    hipotesia?: string;
-    taldea?: string;
-    pertsonak?: string;
-    gunea?: string;
-    xede_portzentajea?: number;
-  }) => Promise<{ eragilea: Eragilea; esperimentua: Esperimentua } | null>;
   updateEragilea: (data: {
     id: string;
     izena?: string;
@@ -443,7 +447,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         const res = await fetch("/api/auth/me", { cache: "no-store" });
         if (cancelled) return;
         if (res.ok) {
-          const json = await res.json();
+          const json = await safeReadJson(res);
           if (json.success && json.user) {
             const serverUser = json.user as User;
             setCurrentUser(serverUser);
@@ -541,7 +545,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
           Pragma: "no-cache",
         },
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success && json.data) {
         const loadedEragileak: Eragilea[] = json.data.eragileak || [];
         setPilotuak(json.data.pilotuak || []);
@@ -647,7 +651,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success && json.user) {
         setCurrentUser(json.user);
         setUserRole(json.user.role);
@@ -694,7 +698,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success && json.user) {
         setCurrentUser(json.user);
         setUserRole(json.user.role);
@@ -776,7 +780,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success && json.data) {
         await refreshData();
         setCurrentEragileId(json.data.id);
@@ -810,7 +814,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
           sortzaile_id: effectiveEragileId || currentUser?.id || "eragile",
         }),
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success && json.data) {
         await refreshData();
         showToast("Pilotu berria gorde da.", "success");
@@ -862,7 +866,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
           kontagailu_txantiloia: data.kontagailu_txantiloia,
         }),
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success && json.data) {
         await refreshData();
         if (!data.skipNavigation) {
@@ -878,77 +882,6 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
       console.error("Errorea esperimentua sortzean:", e);
     }
     return null;
-  };
-
-  const createQuickPostua = async (data: {
-    izena: string;
-    arduraduna?: string;
-    mota?: string;
-    erronka_nagusia?: string;
-    hipotesia?: string;
-    taldea?: string;
-    pertsonak?: string;
-    gunea?: string;
-    xede_portzentajea?: number;
-  }) => {
-    try {
-      // 1. Create eragilea
-      const resEragile = await fetch("/api/eragileak", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          izena: data.izena.trim(),
-          mota: data.mota || "merkataritza",
-          arduraduna: data.arduraduna?.trim() || "Arduraduna",
-          email: `entitatea-${Date.now().toString(36)}@bideaneragin.eus`,
-          erronka_nagusia:
-            data.erronka_nagusia?.trim() ||
-            "Egunerokoan lehen hitza eta elkarrizketa euskaraz piztea, txapak erabilita.",
-        }),
-      });
-      const jsonEragile = await resEragile.json();
-      if (!jsonEragile.success || !jsonEragile.data) {
-        throw new Error("Ezin izan da eragilea sortu");
-      }
-      const newEragilea = jsonEragile.data as Eragilea;
-
-      const xedea = data.xede_portzentajea || 25;
-      const taldeaVal = data.taldea?.trim() || "Entitateko lantaldeak";
-      const pertsonakVal = data.pertsonak?.trim() || "herritarrekin";
-      const guneaVal = data.gunea?.trim() || "harrera-gunean";
-      const hipotesiaVal =
-        data.hipotesia?.trim() ||
-        `Gure ustez, ${taldeaVal} ${pertsonakVal} ${guneaVal} 'Euskaraz barra-barra' txapa bistan eramanda, euskarazko elkarrizketak %${xedea} ugarituko dira.`;
-
-      // 2. Create experiment with 'barra-barra-txapak' pilot
-      const resExp = await fetch("/api/esperimentuak", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          eragile_id: newEragilea.id,
-          pilotu_id: "barra-barra-txapak",
-          hipotesia: hipotesiaVal,
-          taldea: taldeaVal,
-          pertsonak: pertsonakVal,
-          gunea: guneaVal,
-          xede_portzentajea: xedea,
-        }),
-      });
-      const jsonExp = await resExp.json();
-      if (!jsonExp.success || !jsonExp.data) {
-        throw new Error("Ezin izan da esperimentua sortu");
-      }
-      const newExp = jsonExp.data as Esperimentua;
-
-      await refreshData();
-      setCurrentEragileId(newEragilea.id);
-      setObservationConfig({ expId: newExp.id, phase: "T0" });
-      triggerConfetti();
-      return { eragilea: newEragilea, esperimentua: newExp };
-    } catch (e) {
-      console.error("Errorea entitate azkarra sortzean:", e);
-      return null;
-    }
   };
 
   const updateEragilea = async (data: {
@@ -970,7 +903,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success && json.data) {
         await refreshData();
         return json.data as Eragilea;
@@ -999,7 +932,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success && json.data) {
         await refreshData();
         return json.data as Pilotua;
@@ -1015,7 +948,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
       const res = await fetch(`/api/pilotuak?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success) {
         setPilotuak((prev) => prev.filter((p) => p.id !== id));
         setEsperimentuak((prev) =>
@@ -1047,7 +980,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
           egonkortu_gabe: Boolean(egonkortu_gabe),
         }),
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success && json.data) {
         await refreshData();
         showToast(
@@ -1088,7 +1021,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success && json.data) {
         await refreshData();
         return json.data as Esperimentua;
@@ -1116,7 +1049,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success && json.data) {
         await refreshData();
         return json.data as Neurketa;
@@ -1185,7 +1118,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success) {
         await refreshData();
         triggerConfetti();
@@ -1230,7 +1163,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
       const res = await fetch(`/api/neurketak?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success) {
         setNeurketak((prev) => prev.filter((n) => n.id !== id));
         showToast("Neurketa-saioa ezabatu da.", "success");
@@ -1248,7 +1181,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
       const res = await fetch(`/api/esperimentuak?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success) {
         setEsperimentuak((prev) => prev.filter((e) => e.id !== id));
         setNeurketak((prev) => prev.filter((n) => n.esperimentu_id !== id));
@@ -1268,7 +1201,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
       const res = await fetch(`/api/eragileak?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success) {
         const expIds = new Set(
           esperimentuak.filter((e) => e.eragile_id === id).map((e) => e.id)
@@ -1316,7 +1249,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "create", ...data }),
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success) {
         showToast("Bultzada bidali da.", "success");
         await refreshData();
@@ -1359,7 +1292,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success && json.user) {
         setCurrentUser(json.user);
         try {
@@ -1382,7 +1315,7 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ uiTexts: updates, resetAll }),
       });
-      const json = await res.json();
+      const json = await safeReadJson(res);
       if (json.success && json.data) {
         setUiTexts({ ...DEFAULT_UI_TEXTS, ...json.data });
         return true;
@@ -1433,7 +1366,6 @@ export function AppProvider({ children, initialData }: AppProviderProps) {
         updatePilotua,
         deletePilotua,
         createEsperimentua,
-        createQuickPostua,
         updateEragilea,
         updateEsperimentua,
         startPhase,

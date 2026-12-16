@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import db, { Eragilea, syncDbFromCloud, syncDbToCloud } from "@/lib/db";
 import { hashPassword, requireAdmin, requireAuth } from "@/lib/auth";
@@ -49,7 +50,11 @@ export async function POST(request: Request) {
         `).run(
           "user-" + Date.now(),
           cleanEmail,
-          hashPassword(body.password ? body.password.trim() : "bidean123"),
+          hashPassword(
+            body.password && String(body.password).trim().length > 0
+              ? String(body.password).trim()
+              : crypto.randomBytes(12).toString("base64url")
+          ),
           (arduraduna || "Arduraduna").trim(),
           "eragilea",
           id,
@@ -186,7 +191,7 @@ export async function PATCH(request: Request) {
             hashPassword(
               password && String(password).trim().length > 0
                 ? String(password).trim()
-                : "bidean123"
+                : crypto.randomBytes(12).toString("base64url")
             ),
             updatedArduraduna || updatedIzena,
             "eragilea",

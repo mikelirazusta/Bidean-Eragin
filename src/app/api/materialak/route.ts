@@ -4,14 +4,29 @@ import {
   getMaterialMetaFromStore,
   getMaterialChunkFromStore,
 } from "@/lib/db";
-import { requireAuth } from "@/lib/auth";
+import { requireAdmin, requireAuth } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+const MAX_MATERIAL_BYTES = 25 * 1024 * 1024; // 25 MB
+const MAX_CHUNKS = 50;
+const ALLOWED_MIME_PREFIXES = [
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "text/plain",
+  "text/csv",
+  "application/vnd.openxmlformats-officedocument.",
+  "application/msword",
+  "application/vnd.ms-excel",
+  "application/vnd.ms-powerpoint",
+];
+
 export async function POST(request: Request) {
   try {
-    const auth = await requireAuth();
+    const auth = await requireAdmin();
     if (auth.error) return auth.error;
 
     const body = await request.json();
@@ -30,6 +45,22 @@ export async function POST(request: Request) {
     if (!id || typeof chunkData !== "string") {
       return NextResponse.json(
         { success: false, error: "Fitxategiaren IDa eta datuak beharrezkoak dira." },
+        { status: 400 }
+      );
+    }
+
+    const sizeNum = Number(tamaina || 0);
+    const totalChunksNum = Number(totalChunks || 1);
+    const mimeType = String(mota || "application/pdf").toLowerCase();
+    if (sizeNum > MAX_MATERIAL_BYTES || totalChunksNum > MAX_CHUNKS || chunkData.length > 2 * 1024 * 1024) {
+      return NextResponse.json(
+        { success: false, error: "Fitxategia handiegia da (gehienez 25 MB)." },
+        { status: 413 }
+      );
+    }
+    if (!ALLOWED_MIME_PREFIXES.some((prefix) => mimeType.startsWith(prefix))) {
+      return NextResponse.json(
+        { success: false, error: "Fitxategi-mota hau ez dago baimenduta (PDF, irudiak edo dokumentuak bakarrik)." },
         { status: 400 }
       );
     }

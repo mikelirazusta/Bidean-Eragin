@@ -38,7 +38,8 @@ export default function BehatzaileKontagailua() {
     observationConfig,
     setObservationConfig,
     saveNeurketa,
-    createQuickPostua,
+    registerEragilea,
+    createEsperimentua,
     updateEragilea,
     refreshData,
     currentUser,
@@ -207,16 +208,29 @@ export default function BehatzaileKontagailua() {
     if (!newStandName.trim()) return;
 
     setIsCreatingStand(true);
-    const created = await createQuickPostua({
+    const createdEragilea = await registerEragilea({
       izena: newStandName.trim(),
-      arduraduna: newStandManager.trim() || undefined,
-      gunea: newStandGunea.trim() || undefined,
-      hipotesia: newStandHipotesia.trim() || undefined,
-      xede_portzentajea: newStandTargetPct,
+      mota: "merkataritza",
+      arduraduna: newStandManager.trim() || "Arduraduna",
+      email: `entitatea-${Date.now().toString(36)}@bideaneragin.eus`,
+      erronka_nagusia: "Egunerokoan lehen hitza eta elkarrizketa euskaraz piztea.",
     });
+    if (createdEragilea && newStandHipotesia.trim()) {
+      await createEsperimentua({
+        eragile_id: createdEragilea.id,
+        pilotu_id: "barra-barra-txapak",
+        hipotesia: newStandHipotesia.trim(),
+        taldea: "Entitateko lantaldeak",
+        pertsonak: "herritarrekin",
+        gunea: newStandGunea.trim() || "harrera-gunean",
+        xede_portzentajea: newStandTargetPct,
+        skipNavigation: true,
+      });
+    }
     setIsCreatingStand(false);
 
-    if (created) {
+    if (createdEragilea) {
+      setCurrentEragileId(createdEragilea.id);
       setNewStandName("");
       setNewStandManager("");
       setShowNewStandModal(false);

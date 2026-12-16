@@ -1191,7 +1191,7 @@ export default function AdminKoadroa() {
             {isGeneratingCommunityReport ? (
               <>
                 <RotateCcw className="w-4 h-4 animate-spin" />
-                <span>Komunitatearen datuak aztertzen...</span>
+                <span>Latxa 3 txostena osatzen (45–60 s)...</span>
               </>
             ) : (
               <>
@@ -2350,7 +2350,7 @@ export default function AdminKoadroa() {
                       type="text"
                       value={editPassword}
                       onChange={(e) => setEditPassword(e.target.value)}
-                      placeholder="Adib.: bidean123"
+                      placeholder="Adib.: pasahitz-segurua-2026"
                       className="w-full border border-line bg-white rounded-xl px-3 py-2 text-xs font-medium text-ink focus:ring-2 focus:ring-sea/40 focus:outline-hidden"
                     />
                   </div>

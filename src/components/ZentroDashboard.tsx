@@ -1882,7 +1882,7 @@ export default function ZentroDashboard() {
                     {isAnalyzingWithLatxa ? (
                       <>
                         <RotateCcw className="w-3.5 h-3.5 animate-spin" />
-                        <span>Oharrak aztertzen...</span>
+                        <span>Latxa 3 oharrak aztertzen (45–60 s)...</span>
                       </>
                     ) : (
                       <>
