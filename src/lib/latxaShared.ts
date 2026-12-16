@@ -784,15 +784,36 @@ export function createLatxaProxyResponse(params: {
 
         const ct = res.headers.get("content-type") || "";
         if (ct.includes("text/event-stream") && res.body) {
-          // GARRANTZITSUA: geratu keepAlive stream-a hasi baino lehen, bestela ": ping\n\n"
-          // SSE lerro baten erdian sartzen da eta JSON tokenak galtzen dira!
+          // Geratu kanpoko setInterval-a, eta bidali ": ping\n\n" bakarrik lerro oso baten amaieran (\n) eta 4s isilik badago
           clearInterval(keepAlive);
           const reader = res.body.getReader();
+          let pendingRead: Promise<ReadableStreamReadResult<Uint8Array>> | null = null;
+          let safeForPing = true;
+
           while (true) {
-            const { done, value } = await reader.read();
+            if (!pendingRead) {
+              pendingRead = reader.read();
+            }
+            let pingTimer: ReturnType<typeof setTimeout> | undefined;
+            const pingPromise = new Promise<"ping">((resolve) => {
+              pingTimer = setTimeout(() => resolve("ping"), 4000);
+            });
+            const outcome = await Promise.race([pendingRead, pingPromise]);
+            if (pingTimer !== undefined) clearTimeout(pingTimer);
+
+            if (outcome === "ping") {
+              if (safeForPing) {
+                controller.enqueue(encoder.encode(": ping\n\n"));
+              }
+              continue;
+            }
+
+            pendingRead = null;
+            const { done, value } = outcome;
             if (done) break;
             if (value && value.byteLength > 0) {
               controller.enqueue(value);
+              safeForPing = value[value.byteLength - 1] === 10; // '\n'
             }
           }
         } else {
